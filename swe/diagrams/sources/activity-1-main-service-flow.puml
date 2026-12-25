@@ -1,0 +1,70 @@
+@startuml Activity1
+skinparam dpi 200
+title Activity Diagram 1 - Main service flow (login, seating, order, payment, invoice)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam swimlane {
+  BorderColor #333333
+  TitleBackgroundColor #EFEFEF
+  TitleFontColor #222222
+}
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  FontColor #222222
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #333333
+  StartColor #333333
+  EndColor #333333
+  ArrowColor #333333
+}
+|Waiter|
+start
+:Log in with username and password (FR-01);
+|System|
+:Verify the password hash (NFR-06);
+if (Credentials valid?) then (no)
+  :Show "invalid username or password";
+  stop
+else (yes)
+endif
+:Open only the screens allowed\nfor the employee's role (FR-01);
+|Waiter|
+:Select a Free table (FR-07, FR-08);
+:Enter the customer's name and phone,\nor leave blank for a Walk-in customer (FR-08);
+|System|
+:Create or reuse the Customer record (FR-08);
+:Mark the table Occupied (FR-07);
+|Waiter|
+:Open an order on the table (FR-17);
+|System|
+if (Does the table already\nhave an open order?) then (yes)
+  :Refuse the second order and\nname the order that is open (FR-09);
+  |Waiter|
+  :Reopen the existing order (FR-22);
+else (no)
+endif
+|Waiter|
+while (Another item to add?) is (yes)
+  :Choose a menu item and a quantity,\nadd free-text notes (FR-18);
+  :Attach the additions this item offers,\nwith a quantity (FR-19, BR-08);
+  |System|
+  :Copy the unit price and the addition\nprices as they are now (BR-03, FR-16);
+  :Compute the line subtotal and the\nrunning order total (FR-21, BR-04);
+  |Waiter|
+endwhile (no)
+:Confirm the order (FR-17);
+|System|
+:Save the order as Open with its number,\ndate, table and waiter (FR-17);
+|Waiter|
+:Take the payment\n(Activity Diagram 3) (FR-25);
+|System|
+:Store the payment and mark the order Paid (FR-25, FR-10);
+:Return the table to Free (FR-10, BR-10);
+:Produce the invoice (FR-28);
+|Waiter|
+:Give the invoice to the customer (FR-28);
+stop
+@enduml

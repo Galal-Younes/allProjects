@@ -1,0 +1,63 @@
+@startuml Activity3
+skinparam dpi 200
+title Activity Diagram 3 - Payment and invoice (FR-25 .. FR-29)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam swimlane {
+  BorderColor #333333
+  TitleBackgroundColor #EFEFEF
+  TitleFontColor #222222
+}
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  FontColor #222222
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #333333
+  StartColor #333333
+  EndColor #333333
+  ArrowColor #333333
+}
+|Waiter|
+start
+:Select an open order from the open-orders list (FR-22);
+|System|
+if (Order has at least\none order item?) then (no)
+  :Refuse the payment (BR-02);
+  stop
+else (yes)
+endif
+if (Order already paid?) then (yes)
+  :Refuse a second payment (FR-26);
+  stop
+else (no)
+endif
+:Show the amount due (FR-21);
+|Waiter|
+:Choose Cash or Card (FR-25);
+if (Cash?) then (yes)
+  :Enter the amount received (FR-27);
+  |System|
+  :Show the change to give back (FR-27);
+else (card)
+endif
+|System|
+:Store method, amount, date and time,\nand the employee who took the payment\n(FR-25, BR-09);
+:Set the order status to Paid (FR-10);
+if (Dine-in order?) then (yes)
+  :Return the table to Free (FR-10, BR-10);
+else (take-away)
+endif
+:Build the invoice: restaurant name, order\n(= invoice) number, table, date and time,\nwaiter, lines with quantity and price,\nadditions, total, payment method (FR-28);
+|Waiter|
+:Print the invoice for the customer (FR-28);
+:Need the invoice again? (FR-29);
+if (Reprint?) then (yes)
+  |System|
+  :Print the same invoice again\nwithout changing the order (FR-29);
+else (no)
+endif
+stop
+@enduml

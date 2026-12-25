@@ -1,0 +1,55 @@
+@startuml Sequence2
+skinparam dpi 200
+title Sequence Diagram 2 - Payment and invoice (FR-25 .. FR-29)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+hide footbox
+skinparam maxMessageSize 200
+skinparam sequence {
+  ArrowColor #333333
+  BorderColor #333333
+  ParticipantBackgroundColor #FFFFFF
+  ParticipantBorderColor #333333
+  LifeLineBorderColor #999999
+  LifeLineBackgroundColor #F5F5F5
+  GroupBorderColor #666666
+  GroupBackgroundColor #FBFBFB
+  NoteBackgroundColor #FFFFFF
+  NoteBorderColor #333333
+}
+actor Waiter
+participant "PaymentPanel\n(payment screen)" as UI
+participant "SQL Server\nRestaurantDB" as DB
+
+Waiter -> UI : select an open order (FR-22)
+UI -> DB : read the order lines and the order total (FR-21, BR-04)
+DB --> UI : lines, additions and the total
+UI -> UI : check: at least one item (BR-02),\nno payment yet (FR-26)
+alt the order has no items
+  UI --> Waiter : refuse the payment (BR-02)
+else the order is already paid
+  UI --> Waiter : refuse a second payment (FR-26)
+else the order can be paid
+  Waiter -> UI : choose Cash or Card (FR-25)
+  opt cash
+    UI --> Waiter : show the amount due (FR-27)
+    Waiter -> UI : enter the amount received (FR-27)
+    UI --> Waiter : show the change to give back (FR-27)
+  end
+  UI -> DB : INSERT Payment and set Orders.Status = 'Paid'\nin one transaction (FR-25, FR-10, BR-09, NFR-04)
+  DB --> UI : payment stored
+  opt dine-in order
+    UI -> DB : free the table (FR-10, BR-10)
+  end
+  UI -> DB : read the invoice data of the paid order (FR-28)
+  DB --> UI : restaurant name, order number, table,\ndate and time, waiter, lines, additions, total, method
+  UI --> Waiter : the invoice on screen (FR-28)
+  Waiter -> UI : print the invoice (FR-28)
+  opt the customer asks for a copy
+    Waiter -> UI : reprint the invoice (FR-29)
+    UI --> Waiter : the same invoice, the order unchanged (FR-29)
+  end
+end
+@enduml

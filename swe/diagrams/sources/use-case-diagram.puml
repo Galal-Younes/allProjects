@@ -1,0 +1,59 @@
+@startuml UseCase
+skinparam dpi 200
+title Use Case Diagram - Restaurant Management System (SRS v1.5)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  ArrowColor #333333
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam rectangle {
+  BackgroundColor #FAFAFA
+  BorderColor #333333
+}
+left to right direction
+actor "Waiter" as W
+actor "Admin" as A
+
+rectangle "Restaurant Management System" {
+  usecase "Log in\n(FR-01)" as UC0
+  usecase "Seat customer\nat table\n(FR-08)" as UC1
+  usecase "Place order\n(FR-17 .. FR-21)" as UC2
+  usecase "Cancel open order\n(FR-23)" as UC8
+  usecase "Record payment\n(FR-25, FR-26)" as UC3
+  usecase "Generate invoice\n(FR-28)" as UC4
+  usecase "Print invoice again\n(FR-29)" as UC5
+  usecase "Manage menu\n(FR-11 .. FR-16)" as UC6
+  usecase "Manage employees\n(FR-04, FR-05)" as UC7
+  usecase "Manage tables\n(FR-06)" as UC9
+  usecase "View sales reports\n(FR-30 .. FR-32)" as UC10
+}
+
+W --> UC0
+A --> UC0
+W --> UC1
+W --> UC2
+W --> UC8
+W --> UC3
+W --> UC5
+A --> UC6
+A --> UC7
+A --> UC9
+A --> UC10
+UC3 ..> UC4 : <<include>>
+UC5 ..> UC4 : <<extend>>
+
+legend right
+  Actors per SRS section 3.1: Waiter and Admin.
+  The Customer does not operate the system:
+  the guest reads the menu and receives
+  the printed invoice.
+endlegend
+@enduml

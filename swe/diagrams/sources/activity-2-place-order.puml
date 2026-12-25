@@ -1,0 +1,62 @@
+@startuml Activity2
+skinparam dpi 200
+title Activity Diagram 2 - Placing an order in detail (FR-17 .. FR-24, FR-33)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam swimlane {
+  BorderColor #333333
+  TitleBackgroundColor #EFEFEF
+  TitleFontColor #222222
+}
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  FontColor #222222
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #333333
+  StartColor #333333
+  EndColor #333333
+  ArrowColor #333333
+}
+|Waiter|
+start
+:Open an order (FR-17);
+if (Dine-in or take-away?) then (dine-in)
+  :Pick an occupied table (FR-17);
+else (take-away)
+  :Leave the table empty (FR-33, BR-10);
+endif
+|System|
+:Store the order number, date and time,\nthe table and the logged-in waiter (FR-17);
+:Set the order status to Open;
+|Waiter|
+repeat
+  :Choose an item from the menu, grouped\nby category; unavailable items are not\nshown (FR-15, FR-18);
+  :Enter the quantity and optional\nfree-text notes (FR-18);
+  :Attach the additions this item offers,\nwith a quantity (FR-19, BR-08);
+  |System|
+  :Copy the unit price and the extra\nprices as they are now (BR-03, FR-16);
+  :Line subtotal = quantity x\n(unit price + the additions on one unit)\n(FR-21, BR-04);
+  :Update the running order total (FR-21);
+  |Waiter|
+repeat while (Another item to add?) is (yes)
+->no;
+:Change the quantity of a line, or remove\na line, while the order is still Open (FR-20);
+|System|
+:Recalculate the line subtotal\nand the order total (FR-21);
+|Waiter|
+:Confirm the order (FR-17);
+|System|
+:Save the order and its lines\nin one transaction (NFR-04);
+|Waiter|
+:Continue to payment\n(Activity Diagram 3) (FR-25);
+stop
+legend bottom
+  Cancelling (FR-23): the Waiter or the Admin can cancel an open order.
+  The order is kept for the record with status Cancelled, the table returns
+  to Free, and the order is left out of the sales reports (FR-32).
+  Once an order is Paid or Cancelled nothing on it can be changed (FR-24, BR-05).
+endlegend
+@enduml

@@ -1,0 +1,117 @@
+@startuml ClassDiagram
+skinparam dpi 200
+title Class Diagram - Restaurant Management System (SRS v1.5, team ERD of 11 tables)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam classAttributeIconSize 0
+skinparam noteBackgroundColor #FFFFFF
+skinparam noteBorderColor #333333
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  ArrowColor #333333
+}
+hide circle
+hide empty members
+
+class Employee {
+  **Employee_id** : int
+  Name : string
+  Role : {Waiter, Admin}
+  Salary : decimal
+  Username : string
+  Password_hash : string
+  Phone : string
+}
+class Customer {
+  **Customer_id** : int
+  Name : string
+  Phone : string
+}
+class Table {
+  **Table_id** : int
+  Capacity : int
+}
+class Category {
+  **Category_id** : int
+  Name : string
+}
+class MenuItem {
+  **MenuItem_id** : int
+  Name : string
+  MenuItem_price : decimal
+  Category_id : int
+  Is_available : bool
+}
+class Addition {
+  **Addition_id** : int
+  Name : string
+  Price : decimal
+}
+class Orders {
+  **Order_id** : int
+  Customer_id : int
+  Table_id : int
+  Employee_id : int
+  Is_take_away : bool
+  Order_date : datetime
+  Status : {Open, Paid, Cancelled}
+}
+class Payment {
+  **Order_id** : int
+  **Payment_no** : int
+  Method : {Cash, Card}
+  Amount : decimal
+  Paid_at : datetime
+  Employee_id : int
+}
+class OrderItem {
+  **Order_id** : int
+  **MenuItem_id** : int
+  Quantity : int
+  Main_Price : decimal
+  Notes : string
+}
+class MenuItemAddition {
+  **MenuItem_id** : int
+  **Addition_id** : int
+}
+class OrderItemAddition {
+  **Order_id** : int
+  **MenuItem_id** : int
+  **Addition_id** : int
+  Quantity : int
+  Extra_Price : decimal
+}
+
+Employee "1" -- "0..*" Orders : takes >
+Employee "1" -- "0..*" Payment : records >
+Customer "0..1" -- "0..*" Orders : places >
+Table "0..1" -- "0..*" Orders : seats >
+Orders "1" *-- "1..*" OrderItem : contains >
+MenuItem "1" -- "0..*" OrderItem : is ordered as >
+Category "1" -- "0..*" MenuItem : groups >
+MenuItem "1" -- "0..*" MenuItemAddition : offers >
+Addition "1" -- "0..*" MenuItemAddition : is offered by >
+OrderItem "1" *-- "0..*" OrderItemAddition : has >
+MenuItemAddition "1" -- "0..*" OrderItemAddition : is chosen as >
+Orders "1" *-- "0..1" Payment : is paid by >
+
+note bottom of Orders
+  Status is Open until the payment is
+  recorded (FR-10); a table is Occupied
+  while it has an Open order (FR-07, BR-01).
+end note
+note bottom of OrderItem
+  Main_Price is the menu price copied when
+  the line is created, so a later price
+  change does not touch old orders
+  (BR-03, FR-16).
+end note
+note bottom of OrderItemAddition
+  Extra_Price is the addition price copied
+  at ordering time (BR-03, FR-16).
+end note
+@enduml
