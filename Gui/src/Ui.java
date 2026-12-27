@@ -237,6 +237,24 @@ public final class Ui {
         component.applyComponentOrientation(java.awt.ComponentOrientation.RIGHT_TO_LEFT);
     }
 
+    /**
+     * نفس الحكاية، بس لشاشة كاملة (JFrame / JDialog).
+     *
+     * ليه دي مكتوبة لوحدها؟
+     * لأن شريط العنوان بتاع الويندوز (زرار الإغلاق والتصغير والتكبير)
+     * بيتقلب هو كمان لو عملنا RTL على الشاشة نفسها، فزرار الإغلاق
+     * يروح على الشمال — وده مش مكانه في الويندوز.
+     * عشان كده بنعمل RTL على المحتوى (الـcontent pane) بس: كل اللي جوه
+     * الشاشة بيفضل من اليمين للشمال زي ما هو، وشريط العنوان بيفضل زي ما
+     * الويندوز بيرسمه، فالزرار على اليمين.
+     */
+    public static void rtl(java.awt.Window window) {
+        if (window instanceof javax.swing.RootPaneContainer) {
+            ((javax.swing.RootPaneContainer) window).getRootPane().getContentPane()
+                    .applyComponentOrientation(java.awt.ComponentOrientation.RIGHT_TO_LEFT);
+        }
+    }
+
     // ============================================================
     //  4) الفلوس
     // ============================================================

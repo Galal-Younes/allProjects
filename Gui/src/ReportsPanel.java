@@ -20,6 +20,7 @@ import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,15 +46,15 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
 
     private static final String SQL_DAILY =
             "SELECT Sales_date, PaidOrders, Revenue, CashTotal, CardTotal, AvgOrderValue "
-          + "FROM dbo.vw_DailySales "
-          + "WHERE Sales_date BETWEEN ? AND ? "
-          + "ORDER BY Sales_date DESC";
+                    + "FROM dbo.vw_DailySales "
+                    + "WHERE Sales_date BETWEEN ? AND ? "
+                    + "ORDER BY Sales_date DESC";
 
     private static final String SQL_BY_ITEM =
             "SELECT Sales_date, MenuItem_name, QuantitySold, Revenue "
-          + "FROM dbo.vw_SalesByItem "
-          + "WHERE Sales_date BETWEEN ? AND ? "
-          + "ORDER BY QuantitySold DESC, Revenue DESC";
+                    + "FROM dbo.vw_SalesByItem "
+                    + "WHERE Sales_date BETWEEN ? AND ? "
+                    + "ORDER BY QuantitySold DESC, Revenue DESC";
 
     private final MainFrame main;
 
@@ -136,7 +137,7 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         JPanel top = new JPanel(new BorderLayout(0, 6));
         top.setOpaque(false);
         top.add(Ui.screenHeader("التقارير",
-                "المبيعات اليومية والأصناف الأكثر مبيعًا. التقارير بتتحسب من المدفوع بس."),
+                        "المبيعات اليومية والأصناف الأكثر مبيعًا. التقارير بتتحسب من المدفوع بس."),
                 BorderLayout.CENTER);
 
         add(top, BorderLayout.NORTH);
@@ -163,7 +164,7 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         fromField.setPreferredSize(new Dimension(140, 38));
         toField.setPreferredSize(new Dimension(140, 38));
 
-        JLabel hint = new JLabel("الشكل: سنة-شهر-يوم، مثال: " + today());
+        JLabel hint = new JLabel("سنة-شهر-يوم، مثال: " + today() + "  (أو 27-12-2026)");
         hint.setForeground(Ui.MUTED);
         hint.setFont(Ui.FONT_SMALL);
 
@@ -195,7 +196,8 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         LocalDate from = parseDate(dailyFromField.getText());
         LocalDate to = parseDate(dailyToField.getText());
         if (from == null || to == null) {
-            Ui.error(this, "التاريخ لازم يكون بالشكل: سنة-شهر-يوم\nمثال: " + today());
+            Ui.error(this, "التاريخ لازم يكون بالشكل: سنة-شهر-يوم\nمثال: " + today()
+                    + "  أو  27-12-2026");
             return;
         }
         if (from.isAfter(to)) {
@@ -278,7 +280,8 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         LocalDate from = parseDate(itemFromField.getText());
         LocalDate to = parseDate(itemToField.getText());
         if (from == null || to == null) {
-            Ui.error(this, "التاريخ لازم يكون بالشكل: سنة-شهر-يوم\nمثال: " + today());
+            Ui.error(this, "التاريخ لازم يكون بالشكل: سنة-شهر-يوم\nمثال: " + today()
+                    + "  أو  27-12-2026");
             return;
         }
         if (from.isAfter(to)) {
@@ -349,13 +352,41 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         return LocalDate.now().toString();   // بالشكل 2026-12-22
     }
 
+    /**
+     * الأشكال المقبولة للتاريخ. أول واحد هو الرسمي (سنة-شهر-يوم)،
+     * والباقي عشان لو المستخدم كتب يوم-شهر-سنة أو استخدم "/" بدل "-"
+     * أو كتب الشهر/اليوم برقم واحد (2026-12-1).
+     */
+    private static final DateTimeFormatter[] DATE_FORMATS = {
+            strict("uuuu-M-d"),
+            strict("uuuu/M/d"),
+            strict("d-M-uuuu"),
+            strict("d/M/uuuu")
+    };
+
+    /** STRICT عشان تاريخ زي 31-02 ما يتحولش لآخر يوم في الشهر بالسكوت. */
+    private static DateTimeFormatter strict(String pattern) {
+        return DateTimeFormatter.ofPattern(pattern)
+                .withResolverStyle(java.time.format.ResolverStyle.STRICT);
+    }
+
     /** بتحوّل النص لتاريخ، وبترجّع null لو الشكل غلط. */
     private static LocalDate parseDate(String text) {
-        try {
-            return LocalDate.parse(text.trim());
-        } catch (DateTimeParseException ex) {
+        if (text == null) {
             return null;
         }
+        String value = text.trim().replace(" ", "");
+        if (value.isEmpty()) {
+            return null;
+        }
+        for (DateTimeFormatter format : DATE_FORMATS) {
+            try {
+                return LocalDate.parse(value, format);
+            } catch (DateTimeParseException ignored) {
+                // الشكل ده مش ماشي، بنجرّب اللي بعده
+            }
+        }
+        return null;
     }
 
     private String errorText(Exception ex) {

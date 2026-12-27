@@ -6,6 +6,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
@@ -50,8 +51,8 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
     /** كل الطرابيز وحالتها. الحالة محسوبة في الـview مش مخزّنة. */
     private static final String SQL_TABLES =
             "SELECT Table_id, Capacity, IsOccupied "
-          + "FROM dbo.vw_TableStatus "
-          + "ORDER BY Table_id";
+                    + "FROM dbo.vw_TableStatus "
+                    + "ORDER BY Table_id";
 
     /** العملاء، عشان نختار عميل للأوردر (اختياري). */
     private static final String SQL_CUSTOMERS =
@@ -109,9 +110,9 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         header.add(Ui.screenHeader("الطرابيز",
-                "اختار طرابيزة فاضية وافتح عليها أوردر، أو ابدأ أوردر تيك أواي."),
+                        "اختار طرابيزة فاضية وافتح عليها أوردر، أو ابدأ أوردر تيك أواي."),
                 BorderLayout.CENTER);
-        header.add(buildLegend(), BorderLayout.WEST);
+        header.add(buildLegend(), BorderLayout.EAST);
 
         // ---------- الأزرار ----------
         JLabel hint = new JLabel("دبل كليك على الطرابيزة بيفتح الأوردر بتاعها");
@@ -146,9 +147,11 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
     private JPanel buildLegend() {
         JPanel legend = new JPanel(new FlowLayout(FlowLayout.TRAILING, 10, 0));
         legend.setOpaque(false);
-        legend.setBorder(BorderFactory.createEmptyBorder(2, 0, 10, 0));
-        legend.add(dot("فاضية", Ui.GREEN));
+        // مسافة على الشمال تفصل المفتاح عن نص العنوان اللي جنبه
+        legend.setBorder(BorderFactory.createEmptyBorder(2, 18, 10, 0));
+        // الترتيب من اليمين: مشغولة الأول، وبعدها فاضية
         legend.add(dot("مشغولة", Ui.RED));
+        legend.add(dot("فاضية", Ui.GREEN));
         return legend;
     }
 
@@ -290,8 +293,8 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
                 // Order_id عمود IDENTITY، فالسيرفر هو اللي بيولّده،
                 // وبنستلمه عن طريق RETURN_GENERATED_KEYS.
                 String sql = "INSERT INTO dbo.Orders "
-                           + "  (Customer_id, Table_id, Employee_id, Is_take_away, Status) "
-                           + "VALUES (?, ?, ?, ?, N'Open')";
+                        + "  (Customer_id, Table_id, Employee_id, Is_take_away, Status) "
+                        + "VALUES (?, ?, ?, ?, N'Open')";
 
                 try (Connection con = DBConnection.getConnection();
                      PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -376,7 +379,7 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
             @Override
             protected Integer doInBackground() throws Exception {
                 String sql = "SELECT Order_id FROM dbo.Orders "
-                           + "WHERE Table_id = ? AND Status = N'Open'";
+                        + "WHERE Table_id = ? AND Status = N'Open'";
 
                 try (Connection con = DBConnection.getConnection();
                      PreparedStatement ps = con.prepareStatement(sql)) {
@@ -425,14 +428,20 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
     /** اختيار العميل: بيرجّع null لو المستخدم لغى. */
     private CustomerRow askCustomer(String title) {
         JComboBox<CustomerRow> combo = new JComboBox<>();
-        combo.addItem(new CustomerRow(0, "بدون عميل (زائر)", null));
 
+        // لو الداتابيز فيها عميل Walk-in بنستخدمه هو، ومش بنضيف خيار تاني
+        // بنفس المعنى — كانوا بيطلعوا في القايمة مرتين.
         CustomerRow walkIn = null;
         for (CustomerRow c : customers) {
-            combo.addItem(c);
             if ("walk-in".equalsIgnoreCase(c.name)) {
                 walkIn = c;
             }
+        }
+        if (walkIn == null) {
+            combo.addItem(new CustomerRow(0, "بدون عميل (زائر)", null));
+        }
+        for (CustomerRow c : customers) {
+            combo.addItem(c);
         }
         if (walkIn != null) {
             combo.setSelectedItem(walkIn);   // العميل الافتراضي زي البيانات التجريبية
@@ -441,7 +450,25 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
         JPanel panel = new JPanel(new GridLayout(0, 1, 4, 8));
         panel.add(new JLabel(title));
         panel.add(new JLabel("العميل (اختياري):"));
-        panel.add(combo);
+
+        JPanel comboRow = new JPanel(new BorderLayout(6, 0));
+        comboRow.setOpaque(false);
+        comboRow.add(combo, BorderLayout.CENTER);
+
+        JButton newCustomerButton = Ui.secondary("عميل جديد");
+        comboRow.add(newCustomerButton, BorderLayout.EAST);
+        panel.add(comboRow);
+
+        // عميل جديد من غير ما يقفل النافذة دي
+        newCustomerButton.addActionListener(e -> {
+            CustomerRow added = addNewCustomer(panel);
+            if (added != null) {
+                customers = new ArrayList<>(customers);
+                customers.add(added);
+                combo.addItem(added);
+                combo.setSelectedItem(added);
+            }
+        });
 
         int answer = JOptionPane.showConfirmDialog(this, panel, "فتح أوردر جديد",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
@@ -450,6 +477,74 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
             return null;
         }
         return (CustomerRow) combo.getSelectedItem();
+    }
+
+    /**
+     * إضافة عميل جديد من داخل نافذة فتح الأوردر.
+     * بيرجّع العميل اللي اتضاف، أو null لو المستخدم لغى أو حصل خطأ.
+     */
+    private CustomerRow addNewCustomer(Component parent) {
+        JTextField nameField = new JTextField(16);
+        JTextField phoneField = new JTextField(16);
+        Ui.field(nameField);
+        Ui.field(phoneField);
+
+        JPanel form = new JPanel(new GridLayout(0, 1, 4, 8));
+        form.add(new JLabel("اسم العميل:"));
+        form.add(nameField);
+        form.add(new JLabel("رقم التليفون (اختياري):"));
+        form.add(phoneField);
+
+        int answer = JOptionPane.showConfirmDialog(parent, form, "عميل جديد",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) {
+            return null;
+        }
+
+        String name = nameField.getText().trim();
+        String phone = phoneField.getText().trim();
+        if (name.isEmpty()) {
+            Ui.error(parent, "اسم العميل مطلوب.");
+            return null;
+        }
+
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(
+                     "INSERT INTO dbo.Customer (Name, Phone) VALUES (?, ?)",
+                     Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, name);
+            if (phone.isEmpty()) {
+                ps.setNull(2, Types.NVARCHAR);
+            } else {
+                ps.setString(2, phone);
+            }
+            ps.executeUpdate();
+
+            int newId = 0;
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    newId = keys.getInt(1);
+                }
+            }
+            if (newId <= 0) {
+                try (PreparedStatement idPs = con.prepareStatement(
+                        "SELECT CAST(SCOPE_IDENTITY() AS INT) AS New_id");
+                     ResultSet rs = idPs.executeQuery()) {
+                    if (rs.next()) {
+                        newId = rs.getInt("New_id");
+                    }
+                }
+            }
+            if (newId <= 0) {
+                Ui.error(parent, "العميل اتضاف بس مش قادر أقرا رقمه، اضغط تحديث.");
+                return null;
+            }
+            return new CustomerRow(newId, name, phone);
+
+        } catch (Exception ex) {
+            Ui.error(parent, errorText(ex));
+            return null;
+        }
     }
 
     /** رقم الصف المختار في الموديل (بعد ما نحسب الترتيب). -1 لو مفيش اختيار. */

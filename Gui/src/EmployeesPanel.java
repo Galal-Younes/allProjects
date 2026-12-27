@@ -7,6 +7,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
@@ -47,19 +48,23 @@ import java.util.List;
  *  عمود Password_hash مش بيتقرا هنا أصلًا، فمفيش أي طريقة تظهر الباسوردات.
  *
  *  الصلاحيات:
- *  الإضافة والحذف للمدير بس (Role = 'Admin' في جدول Employee).
- *  الشاشة بتسأل MainFrame.isManager() — والدور ده جاي من الداتابيز وقت
- *  الدخول، مش من الشاشة. لو الموظف مش مدير:
- *    - زرار "إضافة موظف" وزرار "حذف موظف" مش بيتضافوا للشاشة أصلًا.
- *    - وكمان كل عملية بتعدي على allowedToManageEmployees() الأول،
- *      فلو حد ناداها من غير ما يكون مدير تطلع رسالة عربي واضحة.
- *  (الاتنين مع بعض: إخفاء الزرار تجربة استخدام، والشيك حماية.)
+ *  الشاشة دي للمدير بس، وده بيحصل على مرحلتين:
+ *
+ *    1) MainFrame مش بيضيف تاب «الموظفين» أصلًا لو اللي داخل مش مدير.
+ *    2) ولو حد وصل للشاشة بأي طريقة تانية، الشاشة نفسها بترفض: ما بتحمّلش
+ *       ولا بتعرض بيانات الموظفين خالص، وبتعرض رسالة واضحة مكان الجدول
+ *       (buildDeniedView / allowedToViewEmployees).
+ *
+ *  والإضافة والحذف كذلك للمدير بس، وكل عملية بتعدي على
+ *  allowedToManageEmployees() الأول.
+ *
+ *  القرار كله في Permissions.isManager() — مفيش شرط دور تاني مكتوب هنا.
  */
 public class EmployeesPanel extends JPanel implements RefreshablePanel {
 
     private static final String SQL_EMPLOYEES =
             "SELECT Employee_id, Name, Role, Username, Phone, Salary "
-          + "FROM dbo.Employee ORDER BY Name";
+                    + "FROM dbo.Employee ORDER BY Name";
 
     private final MainFrame main;
 
@@ -82,6 +87,13 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
 
+        // طبقة الحماية: الشاشة دي للمدير بس. لو اللي فتحها مش مدير،
+        // بنبني شاشة رفض بسيطة (مفيش جدول ومفيش تحميل بيانات) وبنسيب الباقي.
+        if (!main.isManager()) {
+            buildDeniedView();
+            return;
+        }
+
         Ui.prepare(table);
         table.getColumnModel().getColumn(0).setPreferredWidth(60);
         table.getColumnModel().getColumn(1).setPreferredWidth(200);
@@ -95,20 +107,14 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         hint.setFont(Ui.FONT_SMALL);
 
         // سطر الصلاحية: بيقول للموظف إيه اللي مسموح له قبل ما يدوّر على زرار مش موجود.
+        // (اللي بيوصل هنا مدير دايمًا: غير المدير بياخد شاشة الرفض فوق.)
         permissionLabel.setFont(Ui.FONT_SMALL);
         permissionLabel.setForeground(Ui.MUTED);
-        permissionLabel.setText(main.isManager()
-                ? "صلاحيتك: مدير — تقدر تضيف موظف جديد وتحذف موظف."
-                : "صلاحيتك: ويتر — العرض بس. إضافة الموظفين وحذفهم للمدير.");
+        permissionLabel.setText("صلاحيتك: مدير — تقدر تضيف موظف جديد وتحذف موظف.");
 
         JPanel bar = Ui.framed(new BorderLayout(0, 6));
         bar.add(permissionLabel, BorderLayout.NORTH);
-        // الأزرار بتتضاف على حسب الدور: غير المدير مش بيشوفها خالص.
-        if (main.isManager()) {
-            bar.add(Ui.toolbar(addButton, deleteButton, refreshButton), BorderLayout.EAST);
-        } else {
-            bar.add(Ui.toolbar(refreshButton), BorderLayout.EAST);
-        }
+        bar.add(Ui.toolbar(addButton, deleteButton, refreshButton), BorderLayout.EAST);
         bar.add(hint, BorderLayout.SOUTH);
 
         Ui.statusLine(statusLabel);
@@ -116,7 +122,7 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         JPanel top = new JPanel(new BorderLayout(0, 10));
         top.setOpaque(false);
         top.add(Ui.screenHeader("الموظفين",
-                "كل الموظفين المسجلين في النظام. أي موظف جديد بيدخل بنفس شاشة الدخول."),
+                        "كل الموظفين المسجلين في النظام. أي موظف جديد بيدخل بنفس شاشة الدخول."),
                 BorderLayout.CENTER);
         top.add(bar, BorderLayout.SOUTH);
 
@@ -132,11 +138,64 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
     }
 
     // ============================================================
+    //  شاشة الرفض (لغير المدير)
+    // ============================================================
+
+    /**
+     * الشاشة اللي بتتعرض لما اللي فتحها مش مدير.
+     *
+     * مفيش جدول ولا استعلام ولا زراير: عنوان الشاشة زي ما هو، وتحته كارت
+     * فيه رسالة واضحة بتقول ليه ممنوع وإيه اللي يعمله. النص نفسه من
+     * Permissions عشان الرسالة تبقى واحدة في كل الشاشات.
+     */
+    private void buildDeniedView() {
+        Ui.statusLine(statusLabel);
+        Ui.setStatus(statusLabel, "مرفوض: شاشة الموظفين من صلاحيات المدير بس", false);
+
+        JPanel top = new JPanel(new BorderLayout(0, 10));
+        top.setOpaque(false);
+        top.add(Ui.screenHeader("الموظفين",
+                        "كل الموظفين المسجلين في النظام. أي موظف جديد بيدخل بنفس شاشة الدخول."),
+                BorderLayout.CENTER);
+
+        JLabel title = new JLabel("مش مسموح");
+        title.setFont(Ui.FONT_HEADING);
+        title.setForeground(Ui.RED);
+
+        JTextArea message = new JTextArea(Permissions.screenDeniedMessage(main.getRole(), "الموظفين"));
+        message.setEditable(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setOpaque(false);
+        message.setFont(Ui.FONT);
+        message.setForeground(Ui.ESPRESSO_2);
+
+        JPanel card = Ui.framed(new BorderLayout(0, 8));
+        card.add(title, BorderLayout.NORTH);
+        card.add(message, BorderLayout.CENTER);
+
+        JPanel center = new JPanel(new BorderLayout());
+        center.setOpaque(false);
+        center.add(card, BorderLayout.NORTH);
+
+        add(top, BorderLayout.NORTH);
+        add(center, BorderLayout.CENTER);
+        add(statusLabel, BorderLayout.SOUTH);
+
+        Ui.rtl(this);
+    }
+
+    // ============================================================
     //  تحميل الموظفين
     // ============================================================
 
     @Override
     public void refreshData() {
+        // حماية قبل أي استعلام: غير المدير ما بيحمّلش بيانات الموظفين خالص.
+        if (!allowedToViewEmployees()) {
+            return;
+        }
+
         refreshButton.setEnabled(false);
         Ui.setStatus(statusLabel, "بيتم تحميل الموظفين...", true);
 
@@ -193,6 +252,21 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
     // ============================================================
     //  إضافة موظف
     // ============================================================
+
+    /**
+     * هل مسموح للدور اللي داخل يشوف بيانات الموظفين؟
+     *
+     * الشاشة كلها للمدير بس، فغير المدير بيترفض قبل أي قراءة من الداتابيز.
+     * السؤال بيتبعت لـmain.isManager() اللي بيستخدم Permissions.isManager()،
+     * فمفيش شرط دور تاني مكتوب هنا.
+     */
+    private boolean allowedToViewEmployees() {
+        if (main.isManager()) {
+            return true;
+        }
+        Ui.setStatus(statusLabel, "مرفوض: شاشة الموظفين من صلاحيات المدير بس", false);
+        return false;
+    }
 
     /**
      * الشيك اللي بيحرس عمليات الموظفين.
@@ -310,8 +384,8 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
             @Override
             protected Void doInBackground() throws Exception {
                 String sql = "INSERT INTO dbo.Employee "
-                           + "(Name, Role, Salary, Username, Password_hash, Phone) "
-                           + "VALUES (?, ?, ?, ?, ?, ?)";
+                        + "(Name, Role, Salary, Username, Password_hash, Phone) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)";
 
                 try (Connection con = DBConnection.getConnection();
                      PreparedStatement ps = con.prepareStatement(sql)) {
@@ -440,8 +514,8 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
                     || (state != null && state.startsWith("23"));
             if (foreignKey) {
                 return "مش ممكن أحذف " + name + " لأنه مرتبط بأوردرات أو دفعات مسجلة.\n"
-                     + "الداتابيز بترفض الحذف عشان الفواتير القديمة تفضل باسم موظف معروف.\n"
-                     + "الحذف متاح بس للموظف اللي لسه ملهوش أي حركة في النظام.";
+                        + "الداتابيز بترفض الحذف عشان الفواتير القديمة تفضل باسم موظف معروف.\n"
+                        + "الحذف متاح بس للموظف اللي لسه ملهوش أي حركة في النظام.";
             }
             return DbErrors.toArabic(sql);
         }

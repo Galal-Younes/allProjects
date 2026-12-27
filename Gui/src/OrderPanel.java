@@ -64,25 +64,25 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     /** الأوردرات المفتوحة اللي تظهر في القايمة. */
     private static final String SQL_OPEN_ORDERS =
             "SELECT Order_id, Table_id, Customer_id, Employee_id, Is_take_away, Order_date, Total "
-          + "FROM dbo.vw_OpenOrder ORDER BY Order_date DESC";
+                    + "FROM dbo.vw_OpenOrder ORDER BY Order_date DESC";
 
     /** حالة الأوردر (Open / Paid / Cancelled) وبياناته الأساسية. */
     private static final String SQL_ORDER_HEADER =
             "SELECT Order_id, Status, Table_id, Is_take_away, Order_date "
-          + "FROM dbo.Orders WHERE Order_id = ?";
+                    + "FROM dbo.Orders WHERE Order_id = ?";
 
     /** سطور الأوردر من الـview (السعر والإجمالي محسوبين هناك). */
     private static final String SQL_LINES =
             "SELECT Order_id, MenuItem_id, MenuItem_name, Quantity, Main_Price, "
-          + "       ExtraTotal, LineTotal, Notes "
-          + "FROM dbo.vw_OrderLine WHERE Order_id = ? ORDER BY MenuItem_name";
+                    + "       ExtraTotal, LineTotal, Notes "
+                    + "FROM dbo.vw_OrderLine WHERE Order_id = ? ORDER BY MenuItem_name";
 
     /** إضافات كل سطر (عشان نعرض أسماءها في العمود). */
     private static final String SQL_LINE_ADDITIONS =
             "SELECT oia.MenuItem_id, a.Name, oia.Quantity, oia.Extra_Price "
-          + "FROM dbo.OrderItemAddition AS oia "
-          + "JOIN dbo.Addition AS a ON a.Addition_id = oia.Addition_id "
-          + "WHERE oia.Order_id = ? ORDER BY a.Name";
+                    + "FROM dbo.OrderItemAddition AS oia "
+                    + "JOIN dbo.Addition AS a ON a.Addition_id = oia.Addition_id "
+                    + "WHERE oia.Order_id = ? ORDER BY a.Name";
 
     /** إجمالي الأوردر من الـview. */
     private static final String SQL_ORDER_TOTAL =
@@ -91,17 +91,17 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     /** كل المنيو (بنحمّله مرة واحدة مع كل تحديث عشان دايلوج الإضافة يفتح فورًا). */
     private static final String SQL_MENU =
             "SELECT mi.MenuItem_id, mi.Name, mi.MenuItem_price, mi.Is_available, "
-          + "       mi.Category_id, c.Name AS Category_name "
-          + "FROM dbo.MenuItem AS mi "
-          + "JOIN dbo.Category AS c ON c.Category_id = mi.Category_id "
-          + "ORDER BY c.Name, mi.Name";
+                    + "       mi.Category_id, c.Name AS Category_name "
+                    + "FROM dbo.MenuItem AS mi "
+                    + "JOIN dbo.Category AS c ON c.Category_id = mi.Category_id "
+                    + "ORDER BY c.Name, mi.Name";
 
     /** الإضافات المسموحة لكل صنف. */
     private static final String SQL_MENU_ADDITIONS =
             "SELECT ma.MenuItem_id, a.Addition_id, a.Name, a.Price "
-          + "FROM dbo.MenuItemAddition AS ma "
-          + "JOIN dbo.Addition AS a ON a.Addition_id = ma.Addition_id "
-          + "ORDER BY a.Name";
+                    + "FROM dbo.MenuItemAddition AS ma "
+                    + "JOIN dbo.Addition AS a ON a.Addition_id = ma.Addition_id "
+                    + "ORDER BY a.Name";
 
     private final MainFrame main;
 
@@ -110,8 +110,9 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     private final JLabel totalLabel = new JLabel("الإجمالي: 0.00 ج.م");
     private final JLabel statusLabel = new JLabel(" ");
 
+
     private final DefaultTableModel lineModel = new DefaultTableModel(
-            new String[]{"الصنف", "الكمية", "سعر الوحدة", "الإضافات", "إجمالي السطر", "ملاحظات"}, 0) {
+            new String[]{"MenuItem_id", "الصنف", "الكمية", "سعر الوحدة", "الإضافات", "إجمالي السطر", "ملاحظات"}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
@@ -125,6 +126,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     private final JButton editQuantityButton = Ui.secondary("تعديل الكمية");
     private final JButton deleteLineButton = Ui.danger("حذف سطر");
     private final JButton confirmOrderButton = Ui.brand("تأكيد الأوردر");
+    private final JButton cancelOrderButton = Ui.ghost("إلغاء الأوردر");
 
     /** الأوردر المفتوح حاليًا. -1 = مفيش. */
     private int currentOrderId = -1;
@@ -175,18 +177,22 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         JPanel top = new JPanel(new BorderLayout(0, 10));
         top.setOpaque(false);
         top.add(Ui.screenHeader("الأوردر",
-                "اختار أوردر مفتوح أو ابدأ تيك أواي، وبعدين ضيف الأصناف واحدة واحدة."),
+                        "اختار أوردر مفتوح أو ابدأ تيك أواي، وبعدين ضيف الأصناف واحدة واحدة."),
                 BorderLayout.CENTER);
         top.add(topCard, BorderLayout.SOUTH);
 
         // ---------- جدول السطور ----------
         Ui.prepare(lineTable);
-        lineTable.getColumnModel().getColumn(0).setPreferredWidth(200);
-        lineTable.getColumnModel().getColumn(1).setPreferredWidth(70);
-        lineTable.getColumnModel().getColumn(2).setPreferredWidth(100);
-        lineTable.getColumnModel().getColumn(3).setPreferredWidth(200);
-        lineTable.getColumnModel().getColumn(4).setPreferredWidth(110);
-        lineTable.getColumnModel().getColumn(5).setPreferredWidth(180);
+        // عمود MenuItem_id مخفي — بنحتاجه في "تعديل الكمية" و"حذف سطر"
+        lineTable.getColumnModel().getColumn(0).setMinWidth(0);
+        lineTable.getColumnModel().getColumn(0).setMaxWidth(0);
+        lineTable.getColumnModel().getColumn(0).setPreferredWidth(0);
+        lineTable.getColumnModel().getColumn(1).setPreferredWidth(200);
+        lineTable.getColumnModel().getColumn(2).setPreferredWidth(70);
+        lineTable.getColumnModel().getColumn(3).setPreferredWidth(100);
+        lineTable.getColumnModel().getColumn(4).setPreferredWidth(200);
+        lineTable.getColumnModel().getColumn(5).setPreferredWidth(110);
+        lineTable.getColumnModel().getColumn(6).setPreferredWidth(180);
 
         JLabel linesTitle = Ui.sectionLabel("أصناف الأوردر");
         JPanel center = new JPanel(new BorderLayout(0, 6));
@@ -200,7 +206,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         totalLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
 
         JPanel actions = Ui.toolbar(addItemButton, editQuantityButton, deleteLineButton,
-                Ui.separator(), confirmOrderButton);
+                Ui.separator(), confirmOrderButton, cancelOrderButton);
 
         JPanel bottom = new JPanel(new BorderLayout(0, 10));
         bottom.setOpaque(false);
@@ -224,6 +230,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         editQuantityButton.addActionListener(e -> editQuantity());
         deleteLineButton.addActionListener(e -> deleteLine());
         confirmOrderButton.addActionListener(e -> confirmOrder());
+        cancelOrderButton.addActionListener(e -> cancelOrder());
 
         updateButtons();
 
@@ -442,6 +449,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     lineModel.setRowCount(0);
                     for (Object[] line : lines) {
                         lineModel.addRow(new Object[]{
+                                line[0],                                        // MenuItem_id (مخفي)
                                 line[1],                                        // الصنف
                                 line[2],                                        // الكمية
                                 Ui.money((BigDecimal) line[3]),                 // سعر الوحدة
@@ -499,8 +507,8 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         AddItemDialog dialog = new AddItemDialog(currentOrderId);
         dialog.setVisible(true);
 
-        if (dialog.result != null) {
-            saveLine(dialog.result);
+        if (!dialog.results.isEmpty()) {
+            saveLines(dialog.results);
         }
     }
 
@@ -516,9 +524,11 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
      * ليه transaction؟ لو حصل خطأ في نص الطريق (مثلًا الإضافة مش مسموحة)،
      * بنرجّع كل حاجة زي ما كانت بدل ما نسيب أوردر ناقص.
      */
-    private void saveLine(NewLine line) {
+    private void saveLines(List<NewLine> lines) {
         setBusy(true);
-        Ui.setStatus(statusLabel, "بيتم حفظ الصنف...", true);
+        Ui.setStatus(statusLabel, lines.size() == 1
+                ? "بيتم حفظ الصنف..."
+                : "بيتم حفظ " + lines.size() + " أصناف...", true);
 
         new SwingWorker<Void, Void>() {
 
@@ -527,106 +537,10 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 try (Connection con = DBConnection.getConnection()) {
                     con.setAutoCommit(false);
                     try {
-                        // (1) الأوردر لازم يكون مفتوح
-                        String status = null;
-                        try (PreparedStatement ps = con.prepareStatement(
-                                "SELECT Status FROM dbo.Orders WHERE Order_id = ?")) {
-                            ps.setInt(1, currentOrderId);
-                            try (ResultSet rs = ps.executeQuery()) {
-                                if (rs.next()) {
-                                    status = rs.getString("Status");
-                                }
-                            }
+                        // كل الأصناف في transaction واحدة: يا كلهم يا ولا واحد
+                        for (NewLine line : lines) {
+                            saveLineRow(con, line);
                         }
-                        if (!"Open".equals(status)) {
-                            throw new SQLException("الأوردر مش مفتوح (الحالة: " + status + ").");
-                        }
-
-                        // (2) هل الصنف موجود في الأوردر؟
-                        Integer existingQuantity = null;
-                        try (PreparedStatement ps = con.prepareStatement(
-                                "SELECT Quantity FROM dbo.OrderItem WHERE Order_id = ? AND MenuItem_id = ?")) {
-                            ps.setInt(1, currentOrderId);
-                            ps.setInt(2, line.menuItemId);
-                            try (ResultSet rs = ps.executeQuery()) {
-                                if (rs.next()) {
-                                    existingQuantity = rs.getInt("Quantity");
-                                }
-                            }
-                        }
-
-                        if (existingQuantity != null) {
-                            // موجود: نزوّد الكمية (وملاحظة جديدة لو اتكتبت)
-                            try (PreparedStatement ps = con.prepareStatement(
-                                    "UPDATE dbo.OrderItem SET Quantity = Quantity + ?, "
-                                  + "Notes = CASE WHEN ? = '' THEN Notes ELSE ? END "
-                                  + "WHERE Order_id = ? AND MenuItem_id = ?")) {
-                                ps.setInt(1, line.quantity);
-                                ps.setString(2, line.notes);
-                                ps.setString(3, line.notes);
-                                ps.setInt(4, currentOrderId);
-                                ps.setInt(5, line.menuItemId);
-                                ps.executeUpdate();
-                            }
-                        } else {
-                            // جديد: نسجّل سعر المنيو الحالي في Main_Price
-                            try (PreparedStatement ps = con.prepareStatement(
-                                    "INSERT INTO dbo.OrderItem (Order_id, MenuItem_id, Quantity, Main_Price, Notes) "
-                                  + "VALUES (?, ?, ?, ?, ?)")) {
-                                ps.setInt(1, currentOrderId);
-                                ps.setInt(2, line.menuItemId);
-                                ps.setInt(3, line.quantity);
-                                ps.setBigDecimal(4, line.mainPrice);
-                                if (line.notes == null || line.notes.isEmpty()) {
-                                    ps.setNull(5, java.sql.Types.NVARCHAR);
-                                } else {
-                                    ps.setString(5, line.notes);
-                                }
-                                ps.executeUpdate();
-                            }
-                        }
-
-                        // (3) الإضافات
-                        for (Pick pick : line.additions) {
-                            Integer existingAddition = null;
-                            try (PreparedStatement ps = con.prepareStatement(
-                                    "SELECT Quantity FROM dbo.OrderItemAddition "
-                                  + "WHERE Order_id = ? AND MenuItem_id = ? AND Addition_id = ?")) {
-                                ps.setInt(1, currentOrderId);
-                                ps.setInt(2, line.menuItemId);
-                                ps.setInt(3, pick.additionId);
-                                try (ResultSet rs = ps.executeQuery()) {
-                                    if (rs.next()) {
-                                        existingAddition = rs.getInt("Quantity");
-                                    }
-                                }
-                            }
-
-                            if (existingAddition != null) {
-                                try (PreparedStatement ps = con.prepareStatement(
-                                        "UPDATE dbo.OrderItemAddition SET Quantity = Quantity + ? "
-                                      + "WHERE Order_id = ? AND MenuItem_id = ? AND Addition_id = ?")) {
-                                    ps.setInt(1, pick.quantity);
-                                    ps.setInt(2, currentOrderId);
-                                    ps.setInt(3, line.menuItemId);
-                                    ps.setInt(4, pick.additionId);
-                                    ps.executeUpdate();
-                                }
-                            } else {
-                                try (PreparedStatement ps = con.prepareStatement(
-                                        "INSERT INTO dbo.OrderItemAddition "
-                                      + "(Order_id, MenuItem_id, Addition_id, Quantity, Extra_Price) "
-                                      + "VALUES (?, ?, ?, ?, ?)")) {
-                                    ps.setInt(1, currentOrderId);
-                                    ps.setInt(2, line.menuItemId);
-                                    ps.setInt(3, pick.additionId);
-                                    ps.setInt(4, pick.quantity);
-                                    ps.setBigDecimal(5, pick.price);
-                                    ps.executeUpdate();
-                                }
-                            }
-                        }
-
                         con.commit();
 
                     } catch (Exception ex) {
@@ -642,14 +556,124 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 setBusy(false);
                 try {
                     get();
-                    Ui.setStatus(statusLabel, "تم إضافة " + line.itemName + " ×" + line.quantity, true);
+                    if (lines.size() == 1) {
+                        NewLine line = lines.get(0);
+                        Ui.setStatus(statusLabel,
+                                "تم إضافة " + line.itemName + " ×" + line.quantity, true);
+                    } else {
+                        Ui.setStatus(statusLabel,
+                                "تم إضافة " + lines.size() + " أصناف للأوردر", true);
+                    }
                     loadOrderDetails(currentOrderId);
                 } catch (Exception ex) {
-                    Ui.setStatus(statusLabel, "مش قادر أضيف الصنف", false);
+                    Ui.setStatus(statusLabel, "مش قادر أضيف الأصناف", false);
                     Ui.error(OrderPanel.this, errorText(ex));
                 }
             }
         }.execute();
+    }
+
+    /** بيحفظ سطر واحد جوه transaction مفتوحة بالفعل (نفس الـConnection). */
+    private void saveLineRow(Connection con, NewLine line) throws Exception {
+        // (1) الأوردر لازم يكون مفتوح
+        String status = null;
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT Status FROM dbo.Orders WHERE Order_id = ?")) {
+            ps.setInt(1, currentOrderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    status = rs.getString("Status");
+                }
+            }
+        }
+        if (!"Open".equals(status)) {
+            throw new SQLException("الأوردر مش مفتوح (الحالة: " + status + ").");
+        }
+
+        // (2) هل الصنف موجود في الأوردر؟
+        Integer existingQuantity = null;
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT Quantity FROM dbo.OrderItem WHERE Order_id = ? AND MenuItem_id = ?")) {
+            ps.setInt(1, currentOrderId);
+            ps.setInt(2, line.menuItemId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    existingQuantity = rs.getInt("Quantity");
+                }
+            }
+        }
+
+        if (existingQuantity != null) {
+            // موجود: نزوّد الكمية (وملاحظة جديدة لو اتكتبت)
+            try (PreparedStatement ps = con.prepareStatement(
+                    "UPDATE dbo.OrderItem SET Quantity = Quantity + ?, "
+                            + "Notes = CASE WHEN ? = '' THEN Notes ELSE ? END "
+                            + "WHERE Order_id = ? AND MenuItem_id = ?")) {
+                ps.setInt(1, line.quantity);
+                ps.setString(2, line.notes);
+                ps.setString(3, line.notes);
+                ps.setInt(4, currentOrderId);
+                ps.setInt(5, line.menuItemId);
+                ps.executeUpdate();
+            }
+        } else {
+            // جديد: نسجّل سعر المنيو الحالي في Main_Price
+            try (PreparedStatement ps = con.prepareStatement(
+                    "INSERT INTO dbo.OrderItem (Order_id, MenuItem_id, Quantity, Main_Price, Notes) "
+                            + "VALUES (?, ?, ?, ?, ?)")) {
+                ps.setInt(1, currentOrderId);
+                ps.setInt(2, line.menuItemId);
+                ps.setInt(3, line.quantity);
+                ps.setBigDecimal(4, line.mainPrice);
+                if (line.notes == null || line.notes.isEmpty()) {
+                    ps.setNull(5, java.sql.Types.NVARCHAR);
+                } else {
+                    ps.setString(5, line.notes);
+                }
+                ps.executeUpdate();
+            }
+        }
+
+        // (3) الإضافات
+        for (Pick pick : line.additions) {
+            Integer existingAddition = null;
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT Quantity FROM dbo.OrderItemAddition "
+                            + "WHERE Order_id = ? AND MenuItem_id = ? AND Addition_id = ?")) {
+                ps.setInt(1, currentOrderId);
+                ps.setInt(2, line.menuItemId);
+                ps.setInt(3, pick.additionId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        existingAddition = rs.getInt("Quantity");
+                    }
+                }
+            }
+
+            if (existingAddition != null) {
+                try (PreparedStatement ps = con.prepareStatement(
+                        "UPDATE dbo.OrderItemAddition SET Quantity = Quantity + ? "
+                                + "WHERE Order_id = ? AND MenuItem_id = ? AND Addition_id = ?")) {
+                    ps.setInt(1, pick.quantity);
+                    ps.setInt(2, currentOrderId);
+                    ps.setInt(3, line.menuItemId);
+                    ps.setInt(4, pick.additionId);
+                    ps.executeUpdate();
+                }
+            } else {
+                try (PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO dbo.OrderItemAddition "
+                                + "(Order_id, MenuItem_id, Addition_id, Quantity, Extra_Price) "
+                                + "VALUES (?, ?, ?, ?, ?)")) {
+                    ps.setInt(1, currentOrderId);
+                    ps.setInt(2, line.menuItemId);
+                    ps.setInt(3, pick.additionId);
+                    ps.setInt(4, pick.quantity);
+                    ps.setBigDecimal(5, pick.price);
+                    ps.executeUpdate();
+                }
+            }
+        }
     }
 
     // ============================================================
@@ -769,6 +793,62 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         main.showPaymentTab(currentOrderId);
     }
 
+    /**
+     * إلغاء الأوردر المفتوح (من غير دفع).
+     *
+     * الحالة بتبقى Cancelled بدل Open، والطرابيزة بتفضى لوحدها لأن
+     * dbo.vw_TableStatus بتعتبر الطرابيزة مشغولة بس لو فيه أوردر مفتوح.
+     *
+     * الأوردر مش بيتمسح — بيفضل في التقارير بحالة "ملغي" (BR-05: الأوردر
+     * الملغي مش بيتعدّل تاني، زي المدفوع بالظبط).
+     */
+    private void cancelOrder() {
+        if (!checkEditable()) {
+            return;
+        }
+        final int orderId = currentOrderId;
+
+        if (!Ui.confirm(this, "تلغي الأوردر رقم " + orderId + "؟\n\n"
+                + "الأوردر هيتقفل من غير دفع، والطرابيزة هتفضى.\n"
+                + "هيفضل موجود في التقارير بحالة \"ملغي\".\n\n"
+                + "مش هينفع ترجّعه بعد كده.")) {
+            return;
+        }
+
+        setBusy(true);
+        Ui.setStatus(statusLabel, "بيتم إلغاء الأوردر...", true);
+
+        new SwingWorker<Void, Void>() {
+
+            @Override
+            protected Void doInBackground() throws Exception {
+                try (Connection con = DBConnection.getConnection();
+                     PreparedStatement ps = con.prepareStatement(
+                             "UPDATE dbo.Orders SET Status = N'Cancelled' "
+                                     + "WHERE Order_id = ? AND Status = N'Open'")) {
+                    ps.setInt(1, orderId);
+                    if (ps.executeUpdate() == 0) {
+                        throw new SQLException("الأوردر مش مفتوح خلاص (ممكن يكون اتدفع من جهاز تاني).");
+                    }
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false);
+                try {
+                    get();
+                    Ui.setStatus(statusLabel, "تم إلغاء الأوردر رقم " + orderId, true);
+                    refreshData();
+                } catch (Exception ex) {
+                    Ui.setStatus(statusLabel, "مش قادر ألغي الأوردر", false);
+                    Ui.error(OrderPanel.this, errorText(ex));
+                }
+            }
+        }.execute();
+    }
+
     // ============================================================
     //  تيك أواي جديد
     // ============================================================
@@ -784,7 +864,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             @Override
             protected Integer doInBackground() throws Exception {
                 String sql = "INSERT INTO dbo.Orders (Customer_id, Table_id, Employee_id, Is_take_away, Status) "
-                           + "VALUES (NULL, NULL, ?, 1, N'Open')";
+                        + "VALUES (NULL, NULL, ?, 1, N'Open')";
 
                 try (Connection con = DBConnection.getConnection();
                      PreparedStatement ps = con.prepareStatement(
@@ -863,6 +943,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         editQuantityButton.setEnabled(editable);
         deleteLineButton.setEnabled(editable);
         confirmOrderButton.setEnabled(editable);
+        cancelOrderButton.setEnabled(editable);
     }
 
     private void setBusy(boolean busy) {
@@ -873,6 +954,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             editQuantityButton.setEnabled(false);
             deleteLineButton.setEnabled(false);
             confirmOrderButton.setEnabled(false);
+            cancelOrderButton.setEnabled(false);
         } else {
             updateButtons();
         }
@@ -939,8 +1021,8 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         private final JLabel itemsHint = new JLabel(" ");
         private final JLabel additionsHint = new JLabel(" ");
 
-        /** النتيجة اللي بترجع للشاشة بعد ما المستخدم يضغط "أضف للأوردر". */
-        private NewLine result;
+        /** الأصناف اللي بترجع للشاشة بعد ما المستخدم يضغط "أضف للأوردر". */
+        private final List<NewLine> results = new ArrayList<>();
 
         AddItemDialog(int orderId) {
             super((java.awt.Frame) javax.swing.SwingUtilities.getWindowAncestor(OrderPanel.this),
@@ -953,6 +1035,8 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
             // ---------- جدول الأصناف ----------
             Ui.prepare(itemsTable);
+            // اختيار أكتر من صنف في نفس الوقت (Ctrl أو Shift) وبعدين "أضف للأوردر" مرة واحدة
+            itemsTable.setSelectionMode(javax.swing.ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             itemsTable.getColumnModel().getColumn(0).setPreferredWidth(50);
             itemsTable.getColumnModel().getColumn(1).setPreferredWidth(220);
             itemsTable.getColumnModel().getColumn(2).setPreferredWidth(90);
@@ -1068,7 +1152,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             JPanel header = new JPanel(new BorderLayout());
             header.setOpaque(false);
             header.add(Ui.screenHeader("إضافة صنف للأوردر رقم " + orderId,
-                    "اختار التصنيف والصنف، حدد الكمية والملاحظات، وعلّم على الإضافات اللي العميل طلبها."),
+                            "اختار التصنيف، واختار صنف أو أكتر (Ctrl أو Shift)، حدد الكمية والملاحظات، وعلّم على الإضافات اللي العميل طلبها."),
                     BorderLayout.CENTER);
 
             JPanel bottomCard = Ui.framed(new BorderLayout());
@@ -1121,6 +1205,11 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         /** بتملا إضافات الصنف المختار. */
         private void fillAdditions() {
             additionsModel.setRowCount(0);
+            if (itemsTable.getSelectedRowCount() > 1) {
+                additionsHint.setText("اخترت أكتر من صنف — الإضافات بتتطبق لما تختار صنف واحد بس.");
+                updateLineTotal();
+                return;
+            }
             MenuItemRow item = selectedItem();
             if (item == null) {
                 updateLineTotal();
@@ -1160,13 +1249,41 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             return null;
         }
 
+        /** كل الأصناف المختارة في الجدول. */
+        private List<MenuItemRow> selectedItems() {
+            List<MenuItemRow> picked = new ArrayList<>();
+            for (int viewRow : itemsTable.getSelectedRows()) {
+                int row = itemsTable.convertRowIndexToModel(viewRow);
+                int menuItemId = (Integer) itemsModel.getValueAt(row, 0);
+                for (MenuItemRow item : menuItems) {
+                    if (item.menuItemId == menuItemId) {
+                        picked.add(item);
+                        break;
+                    }
+                }
+            }
+            return picked;
+        }
+
         /** إجمالي السطر = (سعر الصنف + الإضافات) × الكمية. */
         private void updateLineTotal() {
-            MenuItemRow item = selectedItem();
-            if (item == null) {
+            List<MenuItemRow> picked = selectedItems();
+            if (picked.isEmpty()) {
                 lineTotalLabel.setText("إجمالي السطر: 0.00 ج.م");
                 return;
             }
+
+            int quantityAll = (Integer) quantitySpinner.getValue();
+            if (picked.size() > 1) {
+                BigDecimal sum = BigDecimal.ZERO;
+                for (MenuItemRow pickedItem : picked) {
+                    sum = sum.add(pickedItem.price.multiply(BigDecimal.valueOf(quantityAll)));
+                }
+                lineTotalLabel.setText("إجمالي " + picked.size() + " أصناف: " + Ui.money(sum) + " ج.م");
+                return;
+            }
+
+            MenuItemRow item = picked.get(0);
             BigDecimal unitPrice = item.price;
 
             for (int row = 0; row < additionsModel.getRowCount(); row++) {
@@ -1199,15 +1316,28 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 additionsTable.getCellEditor().stopCellEditing();
             }
 
-            MenuItemRow item = selectedItem();
-            if (item == null) {
-                Ui.error(this, "اختار صنف من القايمة الأول.");
+            List<MenuItemRow> picked = selectedItems();
+            if (picked.isEmpty()) {
+                Ui.error(this, "اختار صنف من القايمة الأول (تقدر تختار أكتر من واحد بـ Ctrl).");
                 return;
             }
 
             int quantity = (Integer) quantitySpinner.getValue();
             String notes = notesField.getText().trim();
 
+            results.clear();
+
+            // أكتر من صنف: كل واحد بكمية السبنر، والإضافات بتتطبق على صنف واحد بس
+            if (picked.size() > 1) {
+                for (MenuItemRow pickedItem : picked) {
+                    results.add(new NewLine(pickedItem.menuItemId, pickedItem.name, pickedItem.price,
+                            quantity, notes, new ArrayList<>()));
+                }
+                dispose();
+                return;
+            }
+
+            MenuItemRow item = picked.get(0);
             List<Pick> picks = new ArrayList<>();
             for (int row = 0; row < additionsModel.getRowCount(); row++) {
                 if (Boolean.TRUE.equals(additionsModel.getValueAt(row, 0))) {
@@ -1230,7 +1360,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 }
             }
 
-            result = new NewLine(item.menuItemId, item.name, item.price, quantity, notes, picks);
+            results.add(new NewLine(item.menuItemId, item.name, item.price, quantity, notes, picks));
             dispose();
         }
     }

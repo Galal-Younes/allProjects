@@ -9,7 +9,6 @@ import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.ComponentOrientation;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -108,7 +107,9 @@ public class MainFrame extends JFrame {
         setLocationRelativeTo(null);
 
         // واجهة عربية: الاتجاه من اليمين للشمال
-        applyComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT);
+        // (Ui.rtl على الشاشة بتحط الاتجاه على المحتوى بس، عشان زرار
+        //  الإغلاق يفضل على اليمين زي أي برنامج ويندوز)
+        Ui.rtl(this);
 
         // أول تحميل لشاشة الطرابيز
         SwingUtilities.invokeLater(tablesPanel::refreshData);
