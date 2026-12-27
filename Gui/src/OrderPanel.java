@@ -1294,19 +1294,21 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             MenuItemRow item = picked.get(0);
             int quantity = (Integer) quantitySpinner.getValue();
 
-            // سعر الصنف × كميته
-            BigDecimal total = item.price.multiply(BigDecimal.valueOf(quantity));
-
-            // + كل إضافة × كميتها هي
+            // نفس معادلة vw_OrderLine بالحرف:
+            //     Quantity * (Main_Price + مجموع(Extra_Price × كمية الإضافة))
+            // يعني الإضافة بتتحسب على كل وحدة من الصنف (جبنة على كل كباب)،
+            // والكمية بتضرب السطر كله في الآخر — عشان اللي بيتعرض هنا
+            // يبقى هو نفسه اللي هيتحفظ واللي هيطلع في الفاتورة.
+            BigDecimal unitPrice = item.price;
             for (int row = 0; row < additionsModel.getRowCount(); row++) {
                 Object checked = additionsModel.getValueAt(row, 0);
                 if (Boolean.TRUE.equals(checked)) {
                     BigDecimal price = (BigDecimal) additionsModel.getValueAt(row, 2);
-                    int qty = quantityOf(row);
-                    total = total.add(price.multiply(BigDecimal.valueOf(qty)));
+                    unitPrice = unitPrice.add(price.multiply(BigDecimal.valueOf(quantityOf(row))));
                 }
             }
 
+            BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(quantity));
             lineTotalLabel.setText("إجمالي السطر: " + Ui.money(total) + " ج.م");
         }
 
