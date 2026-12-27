@@ -7,9 +7,10 @@ College projects, one folder per course.
 | `swe/` | Software Engineering: the SRS and the use case, class, activity and sequence diagrams of the Restaurant Management System |
 | `DB/` | The database: the SQL Server script and the ERD and relational schema drawings |
 | `Gui/` | The application itself: Java Swing desktop client (RestaurantApp) for the same system |
+| `intro-ai/` | Introduction to AI: the XOR cipher task, an interactive XOR cipher written in Python |
 
-The three folders describe one project: `swe/` is the specification, `DB/` is the data model
-behind it, and `Gui/` is the code that runs it.
+The `swe/`, `DB/` and `Gui/` folders describe one project: `swe/` is the specification, `DB/` is
+the data model behind it, and `Gui/` is the code that runs it. `intro-ai/` is a separate course.
 
 No credentials are stored in this repository. The application reads its database password from
 the `RESTAURANT_DB_PASSWORD` environment variable; see `Gui/README.md`.
