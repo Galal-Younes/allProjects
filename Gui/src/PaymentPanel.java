@@ -55,15 +55,15 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
     /** الأوردرات المفتوحة مع اسم الموظف صاحب الأوردر. */
     private static final String SQL_OPEN_ORDERS =
             "SELECT o.Order_id, o.Table_id, o.Is_take_away, o.Order_date, o.Total, "
-          + "       e.Name AS Employee_name "
-          + "FROM dbo.vw_OpenOrder AS o "
-          + "JOIN dbo.Employee AS e ON e.Employee_id = o.Employee_id "
-          + "ORDER BY o.Order_date";
+                    + "       e.Name AS Employee_name "
+                    + "FROM dbo.vw_OpenOrder AS o "
+                    + "JOIN dbo.Employee AS e ON e.Employee_id = o.Employee_id "
+                    + "ORDER BY o.Order_date";
 
     /** سطور الأوردر لعرضها قبل الدفع. */
     private static final String SQL_LINES =
             "SELECT MenuItem_id, MenuItem_name, Quantity, Main_Price, LineTotal, Notes "
-          + "FROM dbo.vw_OrderLine WHERE Order_id = ? ORDER BY MenuItem_name";
+                    + "FROM dbo.vw_OrderLine WHERE Order_id = ? ORDER BY MenuItem_name";
 
     /** إجمالي الأوردر. */
     private static final String SQL_TOTAL =
@@ -72,9 +72,9 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
     /** إضافات كل سطر (بتظهر في الفاتورة). */
     private static final String SQL_ADDITIONS =
             "SELECT oia.MenuItem_id, a.Name, oia.Quantity, oia.Extra_Price "
-          + "FROM dbo.OrderItemAddition AS oia "
-          + "JOIN dbo.Addition AS a ON a.Addition_id = oia.Addition_id "
-          + "WHERE oia.Order_id = ? ORDER BY a.Name";
+                    + "FROM dbo.OrderItemAddition AS oia "
+                    + "JOIN dbo.Addition AS a ON a.Addition_id = oia.Addition_id "
+                    + "WHERE oia.Order_id = ? ORDER BY a.Name";
 
     private final MainFrame main;
 
@@ -189,7 +189,7 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         JPanel top = new JPanel(new BorderLayout(0, 10));
         top.setOpaque(false);
         top.add(Ui.screenHeader("الدفع",
-                "اختار أوردر من القايمة، راجع أصنافه، وبعدين حصّل الدفع واطبع الفاتورة."),
+                        "اختار أوردر من القايمة، راجع أصنافه، وبعدين حصّل الدفع واطبع الفاتورة."),
                 BorderLayout.CENTER);
 
         add(top, BorderLayout.NORTH);
@@ -275,7 +275,16 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                         rowToSelect = 0;
                     }
                     if (rowToSelect >= 0) {
-                        orderTable.setRowSelectionInterval(rowToSelect, rowToSelect);
+                        // rowToSelect رقم صف في الموديل، والاختيار في الجدول بالـview.
+                        // الفرق بيبان لما المستخدم يرتّب الجدول بالضغط على عنوان عمود:
+                        // قبل كده كان بيختار صف تاني، والـlistener كان يحمّل أوردر غير
+                        // اللي إحنا عايزينه، فتظهر أصناف أوردر تاني تحت الإجمالي.
+                        int viewRow = orderTable.convertRowIndexToView(rowToSelect);
+                        if (viewRow >= 0) {
+                            updatingTable = true;   // نمنع الـlistener من التحميل المكرر
+                            orderTable.setRowSelectionInterval(viewRow, viewRow);
+                            updatingTable = false;
+                        }
                         loadOrderLines((Integer) orderModel.getValueAt(rowToSelect, 0));
                     } else {
                         currentOrderId = -1;
@@ -413,7 +422,7 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                         // (2) نسجل الدفعة. Payment_no = 1 لأن كل أوردر له دفعة واحدة (FR-26)
                         try (PreparedStatement ps = con.prepareStatement(
                                 "INSERT INTO dbo.Payment (Order_id, Payment_no, Method, Amount, Employee_id) "
-                              + "VALUES (?, 1, ?, ?, ?)")) {
+                                        + "VALUES (?, 1, ?, ?, ?)")) {
                             ps.setInt(1, currentOrderId);
                             ps.setString(2, method);
                             ps.setBigDecimal(3, amount);
@@ -424,7 +433,7 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                         // (3) نخلي الأوردر مدفوع. الشرط Status = 'Open' بيمنع دفع نفس الأوردر مرتين
                         try (PreparedStatement ps = con.prepareStatement(
                                 "UPDATE dbo.Orders SET Status = N'Paid' "
-                              + "WHERE Order_id = ? AND Status = N'Open'")) {
+                                        + "WHERE Order_id = ? AND Status = N'Open'")) {
                             ps.setInt(1, currentOrderId);
                             int updated = ps.executeUpdate();
                             if (updated == 0) {
@@ -474,11 +483,11 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
 
         try (PreparedStatement ps = con.prepareStatement(
                 "SELECT o.Order_id, o.Table_id, o.Is_take_away, o.Order_date, "
-              + "       e.Name AS Employee_name, p.Amount "
-              + "FROM dbo.Orders AS o "
-              + "JOIN dbo.Employee AS e ON e.Employee_id = o.Employee_id "
-              + "JOIN dbo.Payment AS p ON p.Order_id = o.Order_id "
-              + "WHERE o.Order_id = ?")) {
+                        + "       e.Name AS Employee_name, p.Amount "
+                        + "FROM dbo.Orders AS o "
+                        + "JOIN dbo.Employee AS e ON e.Employee_id = o.Employee_id "
+                        + "JOIN dbo.Payment AS p ON p.Order_id = o.Order_id "
+                        + "WHERE o.Order_id = ?")) {
             ps.setInt(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -507,9 +516,9 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     text.append(rs.getString("MenuItem_name"))
-                        .append("   ×").append(rs.getInt("Quantity"))
-                        .append("   ").append(Ui.money(rs.getBigDecimal("LineTotal")))
-                        .append(" ج.م\n");
+                            .append("   ×").append(rs.getInt("Quantity"))
+                            .append("   ").append(Ui.money(rs.getBigDecimal("LineTotal")))
+                            .append(" ج.م\n");
 
                     if (rs.getString("Notes") != null && !rs.getString("Notes").isEmpty()) {
                         text.append("      ملاحظات: ").append(rs.getString("Notes")).append("\n");
@@ -530,9 +539,9 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                         headerWritten = true;
                     }
                     text.append("   + ").append(rs.getString("Name"))
-                        .append(" ×").append(rs.getInt("Quantity"))
-                        .append("   (").append(Ui.money(rs.getBigDecimal("Extra_Price")))
-                        .append(" ج.م)\n");
+                            .append(" ×").append(rs.getInt("Quantity"))
+                            .append("   (").append(Ui.money(rs.getBigDecimal("Extra_Price")))
+                            .append(" ج.م)\n");
                 }
             }
         }
@@ -623,7 +632,7 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             JPanel header = new JPanel(new BorderLayout());
             header.setOpaque(false);
             header.add(Ui.screenHeader("فاتورة أوردر رقم " + orderId,
-                    "راجع الفاتورة قبل الطباعة. الطرابيزة بتفضى تلقائي بعد التحصيل."),
+                            "راجع الفاتورة قبل الطباعة. الطرابيزة بتفضى تلقائي بعد التحصيل."),
                     BorderLayout.CENTER);
 
             JPanel areaCard = new JPanel(new BorderLayout());
@@ -645,12 +654,12 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         private void printInvoice(JTextArea area, int orderId) {
             try {
                 area.print(new MessageFormat("فاتورة أوردر رقم " + orderId),
-                           new MessageFormat("صفحة {0}"));
+                        new MessageFormat("صفحة {0}"));
             } catch (Exception ex) {
                 Ui.error(InvoiceDialog.this,
                         "مش قادر أطبع الفاتورة.\n"
-                      + "اتأكد إن في طابعة متصلة بالجهاز.\n\n"
-                      + "تفاصيل: " + ex.getMessage());
+                                + "اتأكد إن في طابعة متصلة بالجهاز.\n\n"
+                                + "تفاصيل: " + ex.getMessage());
             }
         }
     }

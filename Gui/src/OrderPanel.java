@@ -1265,7 +1265,15 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             return picked;
         }
 
-        /** إجمالي السطر = (سعر الصنف + الإضافات) × الكمية. */
+        /**
+         * إجمالي السطر = سعر الصنف × الكمية + (سعر كل إضافة × كميتها).
+         *
+         * الإضافة بتتحسب بعددها هي مش بعدد الصنف: ده نفس اللي بيعمله
+         * vw_OrderLine في حساب LineTotal، فالإجمالي اللي بيظهر هنا قبل الحفظ
+         * هو نفسه اللي بيتسجل في الأوردر وبعدين في الفاتورة.
+         * (قبل كده كان بيضرب الإضافات في كمية الصنف كمان، فلو الكمية ٢
+         * والإضافة ١ كان الإجمالي المعروض أعلى من اللي بيتحفظ.)
+         */
         private void updateLineTotal() {
             List<MenuItemRow> picked = selectedItems();
             if (picked.isEmpty()) {
@@ -1284,19 +1292,21 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             }
 
             MenuItemRow item = picked.get(0);
-            BigDecimal unitPrice = item.price;
+            int quantity = (Integer) quantitySpinner.getValue();
 
+            // سعر الصنف × كميته
+            BigDecimal total = item.price.multiply(BigDecimal.valueOf(quantity));
+
+            // + كل إضافة × كميتها هي
             for (int row = 0; row < additionsModel.getRowCount(); row++) {
                 Object checked = additionsModel.getValueAt(row, 0);
                 if (Boolean.TRUE.equals(checked)) {
                     BigDecimal price = (BigDecimal) additionsModel.getValueAt(row, 2);
                     int qty = quantityOf(row);
-                    unitPrice = unitPrice.add(price.multiply(BigDecimal.valueOf(qty)));
+                    total = total.add(price.multiply(BigDecimal.valueOf(qty)));
                 }
             }
 
-            int quantity = (Integer) quantitySpinner.getValue();
-            BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(quantity));
             lineTotalLabel.setText("إجمالي السطر: " + Ui.money(total) + " ج.م");
         }
 

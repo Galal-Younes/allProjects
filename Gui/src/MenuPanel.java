@@ -68,13 +68,13 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
             "SELECT Category_id, Name FROM dbo.Category ORDER BY Name";
 
     /** كل الأصناف مع اسم التصنيف. الفلتر بالتصنيف بيتم في الجافا عشان
-        القايمة صغيرة، ولو كبرت نضيف WHERE Category_id = ? بدل كده. */
+     القايمة صغيرة، ولو كبرت نضيف WHERE Category_id = ? بدل كده. */
     private static final String SQL_ITEMS =
             "SELECT mi.MenuItem_id, mi.Name, mi.MenuItem_price, mi.Is_available, "
-          + "       mi.Category_id, c.Name AS Category_name "
-          + "FROM dbo.MenuItem AS mi "
-          + "JOIN dbo.Category AS c ON c.Category_id = mi.Category_id "
-          + "ORDER BY c.Name, mi.Name";
+                    + "       mi.Category_id, c.Name AS Category_name "
+                    + "FROM dbo.MenuItem AS mi "
+                    + "JOIN dbo.Category AS c ON c.Category_id = mi.Category_id "
+                    + "ORDER BY c.Name, mi.Name";
 
     private final MainFrame main;
 
@@ -174,7 +174,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         JPanel top = new JPanel(new BorderLayout(0, 10));
         top.setOpaque(false);
         top.add(Ui.screenHeader("المنيو",
-                "التصنيفات على اليمين، وأصناف التصنيف المختار على الشمال. تقدر تضيف وتعدّل وتوقف أي صنف."),
+                        "التصنيفات على اليمين، وأصناف التصنيف المختار على الشمال. تقدر تضيف وتعدّل وتوقف أي صنف."),
                 BorderLayout.CENTER);
         top.add(bar, BorderLayout.SOUTH);
 
@@ -296,15 +296,25 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
     }
 
     private void selectCategoryRow(int categoryId) {
+        // بنختار صف الموديل الأول، وبعدين نحوله لرقم صف في الجدول:
+        // لو المستخدم رتّب عمود التصنيف، رقم الموديل مش هو رقم اللي بيتحط عليه الاختيار.
+        int modelRow = -1;
         for (int i = 0; i < categoryModel.getRowCount(); i++) {
             int id = (Integer) categoryModel.getValueAt(i, 0);
             if (id == categoryId) {
-                categoryTable.setRowSelectionInterval(i, i);
-                return;
+                modelRow = i;
+                break;
             }
         }
-        if (categoryModel.getRowCount() > 0) {
-            categoryTable.setRowSelectionInterval(0, 0);   // "الكل"
+        if (modelRow < 0 && categoryModel.getRowCount() > 0) {
+            modelRow = 0;   // "كل التصنيفات"
+        }
+        if (modelRow < 0) {
+            return;
+        }
+        int viewRow = categoryTable.convertRowIndexToView(modelRow);
+        if (viewRow >= 0) {
+            categoryTable.setRowSelectionInterval(viewRow, viewRow);
         }
     }
 

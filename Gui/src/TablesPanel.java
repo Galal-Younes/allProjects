@@ -1,12 +1,14 @@
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
@@ -20,6 +22,7 @@ import java.awt.event.MouseEvent;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
@@ -508,6 +511,45 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
             return null;
         }
 
+        // الحفظ في ثريد تاني (نفس قاعدة المشروع: مفيش استعلام على الـEDT).
+        // قبل كده كان الـINSERT بيتنفذ على الواجهة، فلو السيرفر بطيء أو واقف
+        // كانت الشاشة كلها تتجمّد لحد ما الاتصال يفشل.
+        final CustomerRow[] saved = {null};
+        final JDialog progress = buildProgressDialog(parent, "بيتم حفظ العميل...");
+
+        new SwingWorker<CustomerRow, Void>() {
+
+            @Override
+            protected CustomerRow doInBackground() throws Exception {
+                return insertCustomer(name, phone);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    saved[0] = get();
+                } catch (Exception ex) {
+                    saved[0] = null;
+                    Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
+                    if (cause instanceof java.sql.SQLException) {
+                        Ui.error(parent, errorText(ex));
+                    } else {
+                        Ui.error(parent, String.valueOf(cause.getMessage()));
+                    }
+                }
+                progress.dispose();   // النافذة بتقفل هنا، والدالة اللي تحت بتكمل
+            }
+        }.execute();
+
+        progress.setVisible(true);   // مودال: بترجع بس لما الـworker يخلص
+        return saved[0];
+    }
+
+    /**
+     * بيسجل العميل في dbo.Customer وبيرجّع صفه.
+     * بترمي استثناء لو فشل، والنداء اللي فوق هو اللي بيعرض الرسالة.
+     */
+    private CustomerRow insertCustomer(String name, String phone) throws SQLException {
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(
                      "INSERT INTO dbo.Customer (Name, Phone) VALUES (?, ?)",
@@ -536,15 +578,33 @@ public class TablesPanel extends JPanel implements RefreshablePanel {
                 }
             }
             if (newId <= 0) {
-                Ui.error(parent, "العميل اتضاف بس مش قادر أقرا رقمه، اضغط تحديث.");
-                return null;
+                throw new IllegalStateException("العميل اتضاف بس مش قادر أقرا رقمه، اضغط تحديث.");
             }
             return new CustomerRow(newId, name, phone);
-
-        } catch (Exception ex) {
-            Ui.error(parent, errorText(ex));
-            return null;
         }
+    }
+
+    /** نافذة صغيرة بتقفل لوحدها لما الحفظ يخلص (عشان الواجهة ما تبانش واقفة). */
+    private JDialog buildProgressDialog(Component parent, String text) {
+        java.awt.Window owner = (parent == null) ? null : SwingUtilities.getWindowAncestor(parent);
+        JDialog dialog = new JDialog(owner, JDialog.ModalityType.APPLICATION_MODAL);
+        dialog.setUndecorated(true);
+
+        JLabel label = new JLabel(text);
+        label.setFont(Ui.FONT_BOLD);
+        label.setForeground(Ui.ESPRESSO);
+
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(Ui.CREAM);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Ui.LINE),
+                BorderFactory.createEmptyBorder(14, 26, 14, 26)));
+        panel.add(label, BorderLayout.CENTER);
+
+        dialog.setContentPane(panel);
+        dialog.pack();
+        dialog.setLocationRelativeTo(parent);
+        return dialog;
     }
 
     /** رقم الصف المختار في الموديل (بعد ما نحسب الترتيب). -1 لو مفيش اختيار. */
