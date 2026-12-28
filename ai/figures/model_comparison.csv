@@ -1,0 +1,4 @@
+model,accuracy,macro F1,train time (s)
+Multinomial NB,0.8549,0.851,0.02
+Logistic Regression,0.8549,0.8487,11.5
+Linear SVM,0.8623,0.8552,0.37
