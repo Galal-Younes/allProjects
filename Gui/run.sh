@@ -16,7 +16,7 @@ fi
 mkdir -p out
 
 echo "بيتم الكومبايل..."
-javac -encoding UTF-8 -cp "$JAR" -d out src/*.java
+javac --release 11 -encoding UTF-8 -cp "$JAR" -d out src/*.java
 
 echo "بيتم التشغيل..."
 java -cp "out:$JAR" LoginFrame

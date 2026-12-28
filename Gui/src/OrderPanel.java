@@ -1,94 +1,37 @@
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSpinner;
-import javax.swing.JTable;
-import javax.swing.JTextField;
-import javax.swing.SpinnerNumberModel;
-import javax.swing.SwingWorker;
-import javax.swing.event.TableModelEvent;
+import java.awt.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.List;
+import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+@SuppressWarnings("serial")
+public final class OrderPanel extends JPanel implements RefreshablePanel {
 
-/**
- * ============================================================
- *  OrderPanel - شاشة الأوردر
- * ============================================================
- *
- *  هنا الويتر بياخد الطلب:
- *    - بيختار أوردر مفتوح (أو يفتح تيك أواي جديد)
- *    - يضيف أصناف بكمية وملاحظات وإضافات
- *    - يشوف إجمالي كل سطر والإجمالي الكلي بيتحدّث لوحده
- *    - يحذف سطر أو يعدّل كميته
- *    - "تأكيد الأوردر" يوديه على شاشة الدفع
- *
- *  البيانات بتتقرا من الـviews عشان الحساب يبقى في مكان واحد:
- *    vw_OrderLine  : سطر الأوردر + سعر الوحدة + إجمالي السطر
- *    vw_OrderTotal : إجمالي الأوردر كله
- *    vw_OpenOrder  : الأوردرات المفتوحة (اللي تظهر في القايمة)
- *
- *  قاعدة مهمة (BR-03): سعر الصنف بيتحفظ في OrderItem.Main_Price وقت الطلب،
- *  وسعر الإضافة في OrderItemAddition.Extra_Price. يعني لو بكره غيّرت سعر
- *  المنيو، الأوردر القديم بيفضل بسعره القديم.
- *
- *  الأوردر المدفوع أو الملغي مش بيتعدل (BR-05): قبل أي تعديل بنتأكد إن
- *  Status = 'Open'، ولو مش كده بنرفض ونقول للمستخدم.
- */
-public class OrderPanel extends JPanel implements RefreshablePanel {
-
-    /** الأوردرات المفتوحة اللي تظهر في القايمة. */
     private static final String SQL_OPEN_ORDERS =
             "SELECT Order_id, Table_id, Customer_id, Employee_id, Is_take_away, Order_date, Total "
                     + "FROM dbo.vw_OpenOrder ORDER BY Order_date DESC";
 
-    /** حالة الأوردر (Open / Paid / Cancelled) وبياناته الأساسية. */
     private static final String SQL_ORDER_HEADER =
             "SELECT Order_id, Status, Table_id, Is_take_away, Order_date "
                     + "FROM dbo.Orders WHERE Order_id = ?";
 
-    /** سطور الأوردر من الـview (السعر والإجمالي محسوبين هناك). */
     private static final String SQL_LINES =
             "SELECT Order_id, MenuItem_id, MenuItem_name, Quantity, Main_Price, "
                     + "       ExtraTotal, LineTotal, Notes "
                     + "FROM dbo.vw_OrderLine WHERE Order_id = ? ORDER BY MenuItem_name";
 
-    /** إضافات كل سطر (عشان نعرض أسماءها في العمود). */
     private static final String SQL_LINE_ADDITIONS =
             "SELECT oia.MenuItem_id, a.Name, oia.Quantity, oia.Extra_Price "
                     + "FROM dbo.OrderItemAddition AS oia "
                     + "JOIN dbo.Addition AS a ON a.Addition_id = oia.Addition_id "
                     + "WHERE oia.Order_id = ? ORDER BY a.Name";
 
-    /** إجمالي الأوردر من الـview. */
     private static final String SQL_ORDER_TOTAL =
             "SELECT Total FROM dbo.vw_OrderTotal WHERE Order_id = ?";
 
-    /** كل المنيو (بنحمّله مرة واحدة مع كل تحديث عشان دايلوج الإضافة يفتح فورًا). */
     private static final String SQL_MENU =
             "SELECT mi.MenuItem_id, mi.Name, mi.MenuItem_price, mi.Is_available, "
                     + "       mi.Category_id, c.Name AS Category_name "
@@ -96,7 +39,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     + "JOIN dbo.Category AS c ON c.Category_id = mi.Category_id "
                     + "ORDER BY c.Name, mi.Name";
 
-    /** الإضافات المسموحة لكل صنف. */
     private static final String SQL_MENU_ADDITIONS =
             "SELECT ma.MenuItem_id, a.Addition_id, a.Name, a.Price "
                     + "FROM dbo.MenuItemAddition AS ma "
@@ -109,7 +51,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     private final JLabel orderInfoLabel = new JLabel("مفيش أوردر مختار");
     private final JLabel totalLabel = new JLabel("الإجمالي: 0.00 ج.م");
     private final JLabel statusLabel = new JLabel(" ");
-
 
     private final DefaultTableModel lineModel = new DefaultTableModel(
             new String[]{"MenuItem_id", "الصنف", "الكمية", "سعر الوحدة", "الإضافات", "إجمالي السطر", "ملاحظات"}, 0) {
@@ -128,28 +69,25 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     private final JButton confirmOrderButton = Ui.brand("تأكيد الأوردر");
     private final JButton cancelOrderButton = Ui.ghost("إلغاء الأوردر");
 
-    /** الأوردر المفتوح حاليًا. -1 = مفيش. */
     private int currentOrderId = -1;
 
-    /** حالة الأوردر المختار: Open / Paid / Cancelled. */
     private String currentStatus = "";
 
-    /** أوردر عايزين نختاره بعد التحميل (بيجي من شاشة الطرابيز). */
     private int pendingOrderId = -1;
 
-    /** كاش المنيو والإضافات. */
     private final List<MenuItemRow> menuItems = new ArrayList<>();
     private final Map<Integer, List<AdditionRow>> menuAdditions = new HashMap<>();
 
-    /** بنمنع الـlistener من إنه يحمّل وهو بيتحمّل. */
     private boolean updatingCombo = false;
+    private boolean busy;
+    private boolean refreshRequested;
+    private long detailRequest;
 
     public OrderPanel(MainFrame main) {
         this.main = main;
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
 
-        // ---------- اختيار الأوردر ----------
         orderCombo.setPreferredSize(new Dimension(430, 38));
         orderCombo.addActionListener(e -> {
             if (updatingCombo) {
@@ -181,9 +119,8 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 BorderLayout.CENTER);
         top.add(topCard, BorderLayout.SOUTH);
 
-        // ---------- جدول السطور ----------
         Ui.prepare(lineTable);
-        // عمود MenuItem_id مخفي — بنحتاجه في "تعديل الكمية" و"حذف سطر"
+
         lineTable.getColumnModel().getColumn(0).setMinWidth(0);
         lineTable.getColumnModel().getColumn(0).setMaxWidth(0);
         lineTable.getColumnModel().getColumn(0).setPreferredWidth(0);
@@ -200,7 +137,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         center.add(linesTitle, BorderLayout.NORTH);
         center.add(Ui.tableCard(new JScrollPane(lineTable)), BorderLayout.CENTER);
 
-        // ---------- تحت: الإجمالي والأزرار ----------
         totalLabel.setFont(new Font("Tahoma", Font.BOLD, 20));
         totalLabel.setForeground(Ui.ESPRESSO);
         totalLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
@@ -234,15 +170,18 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
         updateButtons();
 
-        Ui.rtl(this);   // واجهة عربية: من اليمين للشمال
+        Ui.rtl(this);
     }
-
-    // ============================================================
-    //  التحميل
-    // ============================================================
 
     @Override
     public void refreshData() {
+        if (busy) {
+            refreshRequested = true;
+            return;
+        }
+        detailRequest++;
+        currentStatus = "";
+        clearOrderDetails();
         setBusy(true);
         Ui.setStatus(statusLabel, "بيتم تحميل الأوردرات...", true);
 
@@ -256,7 +195,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
                 try (Connection con = DBConnection.getConnection()) {
 
-                    // (1) الأوردرات المفتوحة
                     try (PreparedStatement ps = con.prepareStatement(SQL_OPEN_ORDERS);
                          ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
@@ -269,7 +207,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                         }
                     }
 
-                    // (2) المنيو
                     try (PreparedStatement ps = con.prepareStatement(SQL_MENU);
                          ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
@@ -283,7 +220,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                         }
                     }
 
-                    // (3) إضافات كل صنف
                     try (PreparedStatement ps = con.prepareStatement(SQL_MENU_ADDITIONS);
                          ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
@@ -312,7 +248,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     menuAdditions.clear();
                     menuAdditions.putAll((Map<Integer, List<AdditionRow>>) result[2]);
 
-                    // نختار: الأوردر المطلوب من شاشة تانية، أو اللي كان مفتوح
                     int wanted = pendingOrderId > 0 ? pendingOrderId : currentOrderId;
                     pendingOrderId = -1;
 
@@ -350,6 +285,13 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     }
 
                 } catch (Exception ex) {
+                    currentOrderId = -1;
+                    currentStatus = "";
+                    updatingCombo = true;
+                    orderCombo.removeAllItems();
+                    updatingCombo = false;
+                    clearOrderDetails();
+                    updateButtons();
                     Ui.setStatus(statusLabel, "مش قادر أحمّل الأوردرات", false);
                     Ui.error(OrderPanel.this, errorText(ex));
                 }
@@ -357,8 +299,12 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** تحميل سطور أوردر معيّن وإجماليه وحالته. */
     private void loadOrderDetails(int orderId) {
+        long request = ++detailRequest;
+        currentOrderId = orderId;
+        currentStatus = "";
+        clearOrderDetails();
+        updateButtons();
         Ui.setStatus(statusLabel, "بيتم تحميل الأوردر رقم " + orderId + "...", true);
 
         new SwingWorker<Object[], Void>() {
@@ -375,7 +321,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
                 try (Connection con = DBConnection.getConnection()) {
 
-                    // (1) حالة الأوردر
                     try (PreparedStatement ps = con.prepareStatement(SQL_ORDER_HEADER)) {
                         ps.setInt(1, orderId);
                         try (ResultSet rs = ps.executeQuery()) {
@@ -388,7 +333,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                         }
                     }
 
-                    // (2) الإضافات (نعرضها كنص في عمود واحد)
                     try (PreparedStatement ps = con.prepareStatement(SQL_LINE_ADDITIONS)) {
                         ps.setInt(1, orderId);
                         try (ResultSet rs = ps.executeQuery()) {
@@ -400,7 +344,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                         }
                     }
 
-                    // (3) السطور
                     try (PreparedStatement ps = con.prepareStatement(SQL_LINES)) {
                         ps.setInt(1, orderId);
                         try (ResultSet rs = ps.executeQuery()) {
@@ -420,7 +363,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                         }
                     }
 
-                    // (4) الإجمالي من الـview
                     try (PreparedStatement ps = con.prepareStatement(SQL_ORDER_TOTAL)) {
                         ps.setInt(1, orderId);
                         try (ResultSet rs = ps.executeQuery()) {
@@ -436,6 +378,9 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             @Override
             @SuppressWarnings("unchecked")
             protected void done() {
+                if (request != detailRequest) {
+                    return;
+                }
                 try {
                     Object[] result = get();
                     currentOrderId = orderId;
@@ -449,13 +394,13 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     lineModel.setRowCount(0);
                     for (Object[] line : lines) {
                         lineModel.addRow(new Object[]{
-                                line[0],                                        // MenuItem_id (مخفي)
-                                line[1],                                        // الصنف
-                                line[2],                                        // الكمية
-                                Ui.money((BigDecimal) line[3]),                 // سعر الوحدة
-                                line[7],                                        // الإضافات
-                                Ui.money((BigDecimal) line[5]),                 // إجمالي السطر
-                                line[6] == null ? "" : line[6]                  // ملاحظات
+                                line[0],
+                                line[1],
+                                line[2],
+                                Ui.money((BigDecimal) line[3]),
+                                line[7],
+                                Ui.money((BigDecimal) line[5]),
+                                line[6] == null ? "" : line[6]
                         });
                     }
 
@@ -463,7 +408,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     orderInfoLabel.setText("أوردر رقم " + orderId + "   —   " + place
                             + "   —   " + statusArabic(currentStatus)
                             + "   —   " + dateText);
-                    // لون السطر بيقول حالة الأوردر من نظرة واحدة
+
                     orderInfoLabel.setForeground("Open".equals(currentStatus) ? Ui.GREEN
                             : ("Cancelled".equals(currentStatus) ? Ui.RED : Ui.ESPRESSO_2));
 
@@ -473,6 +418,10 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     updateButtons();
 
                 } catch (Exception ex) {
+                    currentOrderId = -1;
+                    currentStatus = "";
+                    clearOrderDetails();
+                    updateButtons();
                     Ui.setStatus(statusLabel, "مش قادر أحمّل تفاصيل الأوردر", false);
                     Ui.error(OrderPanel.this, errorText(ex));
                 }
@@ -480,14 +429,16 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** بيتندّه من شاشة الطرابيز عشان يفتح أوردر معيّن. */
+    private void clearOrderDetails() {
+        lineModel.setRowCount(0);
+        orderInfoLabel.setText("مفيش تفاصيل أوردر معروضة");
+        orderInfoLabel.setForeground(Ui.MUTED);
+        totalLabel.setText("الإجمالي: 0.00 ج.م");
+    }
+
     public void setPendingOrder(int orderId) {
         this.pendingOrderId = orderId;
     }
-
-    // ============================================================
-    //  إضافة صنف للأوردر
-    // ============================================================
 
     private void addItemDialog() {
         if (currentOrderId <= 0) {
@@ -512,18 +463,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }
     }
 
-    /**
-     * حفظ السطر في الداتابيز (في transaction واحدة).
-     *
-     * الخطوات:
-     *   1) نتأكد إن الأوردر لسه مفتوح (ممكن يكون اتدفع من جهاز تاني).
-     *   2) لو الصنف موجود في الأوردر: نزوّد الكمية.
-     *      لو مش موجود: نضيف سطر جديد بسعر المنيو الحالي (Main_Price).
-     *   3) لكل إضافة مختارة: نضيفها أو نزوّد كميتها بسعرها الحالي (Extra_Price).
-     *
-     * ليه transaction؟ لو حصل خطأ في نص الطريق (مثلًا الإضافة مش مسموحة)،
-     * بنرجّع كل حاجة زي ما كانت بدل ما نسيب أوردر ناقص.
-     */
     private void saveLines(List<NewLine> lines) {
         setBusy(true);
         Ui.setStatus(statusLabel, lines.size() == 1
@@ -537,7 +476,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 try (Connection con = DBConnection.getConnection()) {
                     con.setAutoCommit(false);
                     try {
-                        // كل الأصناف في transaction واحدة: يا كلهم يا ولا واحد
+
                         for (NewLine line : lines) {
                             saveLineRow(con, line);
                         }
@@ -573,9 +512,8 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** بيحفظ سطر واحد جوه transaction مفتوحة بالفعل (نفس الـConnection). */
     private void saveLineRow(Connection con, NewLine line) throws Exception {
-        // (1) الأوردر لازم يكون مفتوح
+
         String status = null;
         try (PreparedStatement ps = con.prepareStatement(
                 "SELECT Status FROM dbo.Orders WHERE Order_id = ?")) {
@@ -590,7 +528,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             throw new SQLException("الأوردر مش مفتوح (الحالة: " + status + ").");
         }
 
-        // (2) هل الصنف موجود في الأوردر؟
         Integer existingQuantity = null;
         try (PreparedStatement ps = con.prepareStatement(
                 "SELECT Quantity FROM dbo.OrderItem WHERE Order_id = ? AND MenuItem_id = ?")) {
@@ -604,7 +541,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }
 
         if (existingQuantity != null) {
-            // موجود: نزوّد الكمية (وملاحظة جديدة لو اتكتبت)
+
             try (PreparedStatement ps = con.prepareStatement(
                     "UPDATE dbo.OrderItem SET Quantity = Quantity + ?, "
                             + "Notes = CASE WHEN ? = '' THEN Notes ELSE ? END "
@@ -617,7 +554,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 ps.executeUpdate();
             }
         } else {
-            // جديد: نسجّل سعر المنيو الحالي في Main_Price
+
             try (PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO dbo.OrderItem (Order_id, MenuItem_id, Quantity, Main_Price, Notes) "
                             + "VALUES (?, ?, ?, ?, ?)")) {
@@ -634,7 +571,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             }
         }
 
-        // (3) الإضافات
         for (Pick pick : line.additions) {
             Integer existingAddition = null;
             try (PreparedStatement ps = con.prepareStatement(
@@ -676,10 +612,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }
     }
 
-    // ============================================================
-    //  تعديل الكمية / حذف سطر
-    // ============================================================
-
     private void editQuantity() {
         if (!checkEditable()) {
             return;
@@ -710,11 +642,13 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             return;
         }
 
-        runUpdate("UPDATE dbo.OrderItem SET Quantity = ? WHERE Order_id = ? AND MenuItem_id = ?",
+        runUpdate("UPDATE dbo.OrderItem SET Quantity = ? WHERE Order_id = ? AND MenuItem_id = ? "
+                        + "AND EXISTS (SELECT 1 FROM dbo.Orders WHERE Order_id = ? AND Status = N'Open')",
                 ps -> {
                     ps.setInt(1, newQuantity);
                     ps.setInt(2, currentOrderId);
                     ps.setInt(3, menuItemId);
+                    ps.setInt(4, currentOrderId);
                 },
                 "تم تعديل كمية " + itemName);
     }
@@ -735,11 +669,12 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             return;
         }
 
-        // حذف السطر بيمسح إضافاته تلقائيًا (ON DELETE CASCADE في الداتابيز)
-        runUpdate("DELETE FROM dbo.OrderItem WHERE Order_id = ? AND MenuItem_id = ?",
+        runUpdate("DELETE FROM dbo.OrderItem WHERE Order_id = ? AND MenuItem_id = ? "
+                        + "AND EXISTS (SELECT 1 FROM dbo.Orders WHERE Order_id = ? AND Status = N'Open')",
                 ps -> {
                     ps.setInt(1, currentOrderId);
                     ps.setInt(2, menuItemId);
+                    ps.setInt(3, currentOrderId);
                 },
                 "تم حذف " + itemName + " من الأوردر");
     }
@@ -753,7 +688,9 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 try (Connection con = DBConnection.getConnection();
                      PreparedStatement ps = con.prepareStatement(sql)) {
                     setter.set(ps);
-                    ps.executeUpdate();
+                    if (ps.executeUpdate() == 0) {
+                        throw new SQLException("الأوردر لم يعد مفتوحًا أو السطر لم يعد موجودًا. حدّث البيانات.");
+                    }
                 }
                 return null;
             }
@@ -773,10 +710,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  تأكيد الأوردر
-    // ============================================================
-
     private void confirmOrder() {
         if (!checkEditable()) {
             return;
@@ -793,15 +726,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         main.showPaymentTab(currentOrderId);
     }
 
-    /**
-     * إلغاء الأوردر المفتوح (من غير دفع).
-     *
-     * الحالة بتبقى Cancelled بدل Open، والطرابيزة بتفضى لوحدها لأن
-     * dbo.vw_TableStatus بتعتبر الطرابيزة مشغولة بس لو فيه أوردر مفتوح.
-     *
-     * الأوردر مش بيتمسح — بيفضل في التقارير بحالة "ملغي" (BR-05: الأوردر
-     * الملغي مش بيتعدّل تاني، زي المدفوع بالظبط).
-     */
     private void cancelOrder() {
         if (!checkEditable()) {
             return;
@@ -849,10 +773,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  تيك أواي جديد
-    // ============================================================
-
     private void openTakeAwayOrder() {
         if (!Ui.confirm(this, "فتح أوردر تيك أواي جديد (بدون طرابيزة)؟")) {
             return;
@@ -872,14 +792,12 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                     ps.setInt(1, main.getEmployeeId());
                     ps.executeUpdate();
 
-                    // (أ) الدرايفر بيرجّع المفتاح اللي السيرفر ولّده
                     try (ResultSet keys = ps.getGeneratedKeys()) {
                         if (keys.next()) {
                             return keys.getInt(1);
                         }
                     }
 
-                    // (ب) لو ما رجّعوش، بنسأل السيرفر عن آخر IDENTITY في نفس الاتصال
                     try (PreparedStatement idPs = con.prepareStatement(
                             "SELECT CAST(SCOPE_IDENTITY() AS INT) AS New_id");
                          ResultSet rs = idPs.executeQuery()) {
@@ -911,11 +829,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  أدوات مساعدة
-    // ============================================================
-
-    /** بيتأكد إن فيه أوردر مفتوح مختار وإنه قابل للتعديل. */
     private boolean checkEditable() {
         if (currentOrderId <= 0) {
             Ui.error(this, "اختار أوردر من القايمة الأول.");
@@ -938,7 +851,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     }
 
     private void updateButtons() {
-        boolean editable = currentOrderId > 0 && "Open".equals(currentStatus);
+        boolean editable = !busy && currentOrderId > 0 && "Open".equals(currentStatus);
         addItemButton.setEnabled(editable);
         editQuantityButton.setEnabled(editable);
         deleteLineButton.setEnabled(editable);
@@ -947,6 +860,9 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
+        orderCombo.setEnabled(!busy);
+        lineTable.setEnabled(!busy);
         refreshButton.setEnabled(!busy);
         takeAwayButton.setEnabled(!busy);
         if (busy) {
@@ -957,6 +873,14 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             cancelOrderButton.setEnabled(false);
         } else {
             updateButtons();
+            if (refreshRequested) {
+                refreshRequested = false;
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (pendingOrderId > 0) {
+                        refreshData();
+                    }
+                });
+            }
         }
     }
 
@@ -977,7 +901,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         if (timestamp == null) {
             return "";
         }
-        // \u200E بيثبّت التاريخ والوقت من الشمال لليمين جوه نص عربي
+
         return "\u200E" + new SimpleDateFormat("dd/MM/yyyy HH:mm").format(timestamp);
     }
 
@@ -993,15 +917,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         void set(PreparedStatement ps) throws Exception;
     }
 
-    // ============================================================
-    //  دايلوج إضافة صنف للأوردر
-    // ============================================================
-
-    /**
-     * دايلوج بيختار منه الويتر:
-     *    التصنيف ← الصنف ← الكمية ← الملاحظات ← الإضافات
-     * وإجمالي السطر بيتحدّث مع كل تغيير قبل ما يحفظ.
-     */
     private class AddItemDialog extends JDialog {
 
         private final JComboBox<CategoryOption> categoryCombo = new JComboBox<>();
@@ -1021,7 +936,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         private final JLabel itemsHint = new JLabel(" ");
         private final JLabel additionsHint = new JLabel(" ");
 
-        /** الأصناف اللي بترجع للشاشة بعد ما المستخدم يضغط "أضف للأوردر". */
         private final List<NewLine> results = new ArrayList<>();
 
         AddItemDialog(int orderId) {
@@ -1033,15 +947,13 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             getContentPane().setBackground(Ui.CREAM);
             getRootPane().setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
 
-            // ---------- جدول الأصناف ----------
             Ui.prepare(itemsTable);
-            // اختيار أكتر من صنف في نفس الوقت (Ctrl أو Shift) وبعدين "أضف للأوردر" مرة واحدة
+
             itemsTable.setSelectionMode(javax.swing.ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             itemsTable.getColumnModel().getColumn(0).setPreferredWidth(50);
             itemsTable.getColumnModel().getColumn(1).setPreferredWidth(220);
             itemsTable.getColumnModel().getColumn(2).setPreferredWidth(90);
 
-            // ---------- جدول الإضافات ----------
             additionsModel = new DefaultTableModel(
                     new Object[]{"", "الإضافة", "السعر", "الكمية"}, 0) {
                 @Override
@@ -1056,7 +968,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
                 @Override
                 public boolean isCellEditable(int row, int column) {
-                    return column == 0 || column == 3;   // العلم والكمية بس
+                    return column == 0 || column == 3;
                 }
             };
             additionsTable = new JTable(additionsModel);
@@ -1066,7 +978,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             additionsTable.getColumnModel().getColumn(2).setPreferredWidth(80);
             additionsTable.getColumnModel().getColumn(3).setPreferredWidth(60);
 
-            // ---------- التصنيفات ----------
             Map<Integer, String> categories = new LinkedHashMap<>();
             for (MenuItemRow item : menuItems) {
                 categories.put(item.categoryId, item.categoryName);
@@ -1082,11 +993,9 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
                 }
             });
 
-            // أي تغيير في الكمية أو الإضافات → نعيد حساب الإجمالي
             quantitySpinner.addChangeListener(e -> updateLineTotal());
             additionsModel.addTableModelListener(e -> updateLineTotal());
 
-            // ---------- التخطيط ----------
             JLabel categoryLabel = new JLabel("التصنيف:");
             categoryLabel.setFont(Ui.FONT_BOLD);
             categoryLabel.setForeground(Ui.ESPRESSO_2);
@@ -1118,6 +1027,25 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             middle.add(leftPanel);
             middle.add(rightPanel);
 
+            JPanel header = new JPanel(new BorderLayout());
+            header.setOpaque(false);
+            header.add(Ui.screenHeader("إضافة صنف للأوردر رقم " + orderId,
+                            "اختار التصنيف، واختار صنف أو أكتر (Ctrl أو Shift)، حدد الكمية والملاحظات، وعلّم على الإضافات اللي العميل طلبها."),
+                    BorderLayout.CENTER);
+
+            add(header, BorderLayout.NORTH);
+            add(middle, BorderLayout.CENTER);
+            add(buildItemControls(), BorderLayout.SOUTH);
+
+            Ui.rtl(this);
+
+            if (categoryCombo.getItemCount() > 0) {
+                categoryCombo.setSelectedIndex(0);
+            }
+            fillItems();
+        }
+
+        private JPanel buildItemControls() {
             JPanel bottomPanel = new JPanel(new GridBagLayout());
             bottomPanel.setOpaque(false);
             GridBagConstraints c = new GridBagConstraints();
@@ -1149,32 +1077,14 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
             quantitySpinner.setPreferredSize(new Dimension(70, 34));
 
-            JPanel header = new JPanel(new BorderLayout());
-            header.setOpaque(false);
-            header.add(Ui.screenHeader("إضافة صنف للأوردر رقم " + orderId,
-                            "اختار التصنيف، واختار صنف أو أكتر (Ctrl أو Shift)، حدد الكمية والملاحظات، وعلّم على الإضافات اللي العميل طلبها."),
-                    BorderLayout.CENTER);
-
-            JPanel bottomCard = Ui.framed(new BorderLayout());
-            bottomCard.add(bottomPanel, BorderLayout.CENTER);
-
-            add(header, BorderLayout.NORTH);
-            add(middle, BorderLayout.CENTER);
-            add(bottomCard, BorderLayout.SOUTH);
-
             okButton.addActionListener(e -> onOk());
             cancelButton.addActionListener(e -> dispose());
 
-            Ui.rtl(this);
-
-            // أول تحميل
-            if (categoryCombo.getItemCount() > 0) {
-                categoryCombo.setSelectedIndex(0);
-            }
-            fillItems();
+            JPanel card = Ui.framed(new BorderLayout());
+            card.add(bottomPanel, BorderLayout.CENTER);
+            return card;
         }
 
-        /** بتملا أصناف التصنيف المختار (المتاحة بس). */
         private void fillItems() {
             itemsModel.setRowCount(0);
             CategoryOption category = (CategoryOption) categoryCombo.getSelectedItem();
@@ -1202,7 +1112,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             }
         }
 
-        /** بتملا إضافات الصنف المختار. */
         private void fillAdditions() {
             additionsModel.setRowCount(0);
             if (itemsTable.getSelectedRowCount() > 1) {
@@ -1217,7 +1126,7 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             }
             List<AdditionRow> additions = menuAdditions.get(item.menuItemId);
             if (additions == null || additions.isEmpty()) {
-                // الصنف ملوش إضافات: نعرض رسالة ونحسب الإجمالي على سعر الصنف بس
+
                 additionsHint.setText("الصنف ده ملوش إضافات.");
                 updateLineTotal();
                 return;
@@ -1249,7 +1158,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             return null;
         }
 
-        /** كل الأصناف المختارة في الجدول. */
         private List<MenuItemRow> selectedItems() {
             List<MenuItemRow> picked = new ArrayList<>();
             for (int viewRow : itemsTable.getSelectedRows()) {
@@ -1265,15 +1173,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             return picked;
         }
 
-        /**
-         * إجمالي السطر = سعر الصنف × الكمية + (سعر كل إضافة × كميتها).
-         *
-         * الإضافة بتتحسب بعددها هي مش بعدد الصنف: ده نفس اللي بيعمله
-         * vw_OrderLine في حساب LineTotal، فالإجمالي اللي بيظهر هنا قبل الحفظ
-         * هو نفسه اللي بيتسجل في الأوردر وبعدين في الفاتورة.
-         * (قبل كده كان بيضرب الإضافات في كمية الصنف كمان، فلو الكمية ٢
-         * والإضافة ١ كان الإجمالي المعروض أعلى من اللي بيتحفظ.)
-         */
         private void updateLineTotal() {
             List<MenuItemRow> picked = selectedItems();
             if (picked.isEmpty()) {
@@ -1294,11 +1193,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             MenuItemRow item = picked.get(0);
             int quantity = (Integer) quantitySpinner.getValue();
 
-            // نفس معادلة vw_OrderLine بالحرف:
-            //     Quantity * (Main_Price + مجموع(Extra_Price × كمية الإضافة))
-            // يعني الإضافة بتتحسب على كل وحدة من الصنف (جبنة على كل كباب)،
-            // والكمية بتضرب السطر كله في الآخر — عشان اللي بيتعرض هنا
-            // يبقى هو نفسه اللي هيتحفظ واللي هيطلع في الفاتورة.
             BigDecimal unitPrice = item.price;
             for (int row = 0; row < additionsModel.getRowCount(); row++) {
                 Object checked = additionsModel.getValueAt(row, 0);
@@ -1312,7 +1206,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             lineTotalLabel.setText("إجمالي السطر: " + Ui.money(total) + " ج.م");
         }
 
-        /** كمية الإضافة في صف معيّن (لو المستخدم سابها فاضية نعتبرها 1). */
         private int quantityOf(int row) {
             Object value = additionsModel.getValueAt(row, 3);
             if (value instanceof Integer) {
@@ -1323,9 +1216,17 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }
 
         private void onOk() {
-            // لو في خلية بتتعدل، لازم نقفلها الأول عشان القيمة تتسجل
+
             if (additionsTable.isEditing()) {
-                additionsTable.getCellEditor().stopCellEditing();
+                if (!additionsTable.getCellEditor().stopCellEditing()) {
+                    return;
+                }
+            }
+            try {
+                quantitySpinner.commitEdit();
+            } catch (java.text.ParseException ex) {
+                Ui.error(this, "الكمية لازم تكون رقم صحيح من 1 إلى 99.");
+                return;
             }
 
             List<MenuItemRow> picked = selectedItems();
@@ -1339,7 +1240,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
             results.clear();
 
-            // أكتر من صنف: كل واحد بكمية السبنر، والإضافات بتتطبق على صنف واحد بس
             if (picked.size() > 1) {
                 for (MenuItemRow pickedItem : picked) {
                     results.add(new NewLine(pickedItem.menuItemId, pickedItem.name, pickedItem.price,
@@ -1351,24 +1251,16 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
 
             MenuItemRow item = picked.get(0);
             List<Pick> picks = new ArrayList<>();
+            List<AdditionRow> additions = menuAdditions.get(item.menuItemId);
             for (int row = 0; row < additionsModel.getRowCount(); row++) {
                 if (Boolean.TRUE.equals(additionsModel.getValueAt(row, 0))) {
-                    String name = String.valueOf(additionsModel.getValueAt(row, 1));
-                    BigDecimal price = (BigDecimal) additionsModel.getValueAt(row, 2);
-
-                    int additionId = 0;
-                    List<AdditionRow> additions = menuAdditions.get(item.menuItemId);
-                    if (additions != null) {
-                        for (AdditionRow addition : additions) {
-                            if (addition.name.equals(name)) {
-                                additionId = addition.additionId;
-                                break;
-                            }
-                        }
+                    Object quantityValue = additionsModel.getValueAt(row, 3);
+                    if (!(quantityValue instanceof Integer) || (Integer) quantityValue < 1) {
+                        Ui.error(this, "كمية الإضافة لازم تكون رقم صحيح أكبر من صفر.");
+                        return;
                     }
-                    if (additionId > 0) {
-                        picks.add(new Pick(additionId, quantityOf(row), price));
-                    }
+                    AdditionRow addition = additions.get(row);
+                    picks.add(new Pick(addition.additionId, (Integer) quantityValue, addition.price));
                 }
             }
 
@@ -1376,10 +1268,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
             dispose();
         }
     }
-
-    // ============================================================
-    //  صفوف البيانات (بتستخدم جوه الشاشة بس)
-    // ============================================================
 
     private static class OrderRow {
         final int orderId;
@@ -1434,7 +1322,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }
     }
 
-    /** سطر جديد بيتحفظ في الداتابيز. */
     private static class NewLine {
         final int menuItemId;
         final String itemName;
@@ -1454,7 +1341,6 @@ public class OrderPanel extends JPanel implements RefreshablePanel {
         }
     }
 
-    /** إضافة مختارة على السطر. */
     private static class Pick {
         final int additionId;
         final int quantity;

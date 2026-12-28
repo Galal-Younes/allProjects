@@ -1,32 +1,10 @@
 import java.sql.SQLException;
 
-/**
- * ============================================================
- *  DbErrors - ترجمة أخطاء الداتابيز لرسائل عربي مفهومة
- * ============================================================
- *
- *  المستخدم مش المفروض يشوف stack trace ولا رسالة إنجليزي زي
- *  "Violation of UNIQUE KEY constraint 'UQ_Employee_Username'".
- *
- *  الكلاس ده بياخد الـSQLException ويرجّع جملة عربي بتقول:
- *  إيه اللي حصل، وإيه اللي المفروض يتعمل.
- *
- *  بنقرا كود الخطأ (ErrorCode) اللي SQL Server بيرجّعه:
- *    2627 / 2601 = تكرار في قيمة لازم تكون فريدة
- *    547         = مفتاح أجنبي أو CHECK constraint اترفض
- *    18456       = يوزر أو باسورد الداتابيز غلط
- *    4060        = الداتابيز مش موجودة أو مش مسموح الدخول عليها
- *    515         = عمود إجباري جاله NULL
- *    8152 / 2628 = النص أطول من طول العمود
- *    208         = جدول أو view مش موجود
- *    1205        = deadlock (حاول تاني)
- */
 public final class DbErrors {
 
     private DbErrors() {
     }
 
-    /** بترجع رسالة عربي مناسبة لأي SQLException. */
     public static String toArabic(SQLException ex) {
         String message = ex.getMessage() == null ? "" : ex.getMessage();
         int code = ex.getErrorCode();
@@ -72,7 +50,6 @@ public final class DbErrors {
                 break;
         }
 
-        // أخطاء الاتصال بتيجي من الدرايفر من غير كود، فنعرفها من نص الرسالة
         String lower = message.toLowerCase();
         if (lower.contains("no suitable driver")) {
             return "درايفر mssql-jdbc مش موجود على الـclasspath.\n"
@@ -88,7 +65,6 @@ public final class DbErrors {
                  + "والاسم localhost:1433 مظبوط في DBConnection.";
         }
 
-        // أي خطأ تاني: نعرض الكود والرسالة الأصلية (بس مش stack trace)
         return "حصل خطأ في الداتابيز (كود " + code + "):\n" + message;
     }
 }

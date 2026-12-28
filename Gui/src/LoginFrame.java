@@ -1,66 +1,14 @@
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JPasswordField;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
+import java.awt.*;
+import java.sql.*;
+import javax.swing.*;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.RenderingHints;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-
-/**
- * ============================================================
- *  LoginFrame - شاشة تسجيل الدخول
- * ============================================================
- *
- *  بتسأل على Username و Password، وتتأكد منهم من جدول Employee.
- *
- *  الباسورد في الداتابيز مش مخزّن كنص عادي، مخزّن كـhash.
- *  فبنعمل hash للباسورد اللي المستخدم كتبه، ونقارن الـhash بالـhash
- *  المخزّن (SHA-256، حساب الهاش نفسه في PasswordUtil).
- *
- *  الاستعلام:
- *      SELECT Employee_id, Name, Role, Password_hash
- *      FROM dbo.Employee WHERE Username = ?
- *
- *  ليه بنختار Employee_id؟
- *  لأن كل العمليات بعد كده محتاجة تعرف مين الموظف اللي بيعملها:
- *  الأوردر بيتسجل باسمه (Orders.Employee_id) والدفعة كذلك (Payment.Employee_id).
- *
- *  بعد نجاح الدخول بنقفل الشاشة دي ونفتح MainFrame.
- *
- *  ملحوظة: كل استعلام الداتابيز هنا جوه SwingWorker، فالواجهة ما بتتجمّدش
- *  حتى لو السيرفر واقف أو بطيء.
- *
- *  الشكل: الشاشة مقسومة نصين — يمين لوحة غامقة باسم المطعم،
- *  وشمال كارت دخول فاتح. العين بتروح على الكارت على طول،
- *  واللوحة الغامقة بتدّي إحساس المكان.
- */
-public class LoginFrame extends JFrame {
+@SuppressWarnings("serial")
+public final class LoginFrame extends JFrame {
 
     private final JTextField usernameField = new JTextField(16);
     private final JPasswordField passwordField = new JPasswordField(16);
     private final JButton loginButton = Ui.primary("دخول");
 
-    // JTextArea بدل JLabel عشان الرسائل الطويلة تتقسّم على أكتر من سطر
     private final JTextArea messageArea = new JTextArea(2, 30);
 
     public LoginFrame() {
@@ -69,30 +17,22 @@ public class LoginFrame extends JFrame {
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(Ui.CREAM);
 
-        root.add(buildBrandPanel(), BorderLayout.EAST);   // في RTL بيظهر على اليمين
+        root.add(buildBrandPanel(), BorderLayout.EAST);
         root.add(buildFormPanel(), BorderLayout.CENTER);
 
         setContentPane(root);
 
-        // زرار الدخول وكمان Enter في خانة الباسورد
         loginButton.addActionListener(e -> doLogin());
         passwordField.addActionListener(e -> doLogin());
 
-        Ui.rtl(this);   // واجهة عربية: من اليمين للشمال
+        Ui.rtl(this);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(920, 560);
-        setMinimumSize(new Dimension(820, 520));
-        setLocationRelativeTo(null);
+        Ui.fitWindow(this, new Dimension(920, 560), new Dimension(740, 480));
         getRootPane().setDefaultButton(loginButton);
 
-        // أول حاجة المستخدم بيكتب فيها: اسم المستخدم
         SwingUtilities.invokeLater(usernameField::requestFocusInWindow);
     }
-
-    // ============================================================
-    //  اللوحة الغامقة (يمين)
-    // ============================================================
 
     private JPanel buildBrandPanel() {
         JPanel panel = new JPanel() {
@@ -102,7 +42,7 @@ public class LoginFrame extends JFrame {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(Ui.ESPRESSO);
                 g2.fillRect(0, 0, getWidth(), getHeight());
-                // شريط طوبي رفيع على الحد الفاصل، وشريط ذهبي رفيع تحته
+
                 g2.setColor(Ui.TERRA);
                 g2.fillRect(0, 0, 6, getHeight());
                 g2.setColor(Ui.GOLD);
@@ -112,7 +52,7 @@ public class LoginFrame extends JFrame {
             }
         };
         panel.setOpaque(false);
-        panel.setPreferredSize(new Dimension(360, 560));
+        panel.setPreferredSize(new Dimension(300, 480));
         panel.setLayout(new GridBagLayout());
 
         JPanel inner = new JPanel();
@@ -122,17 +62,17 @@ public class LoginFrame extends JFrame {
         JLabel title = new JLabel("نظام إدارة المطعم");
         title.setFont(new Font("Tahoma", Font.BOLD, 26));
         title.setForeground(Ui.CREAM);
-        title.setAlignmentX(LEFT_ALIGNMENT);
+        title.setAlignmentX(RIGHT_ALIGNMENT);
 
         JLabel sub = new JLabel("RestaurantDB");
         sub.setFont(new Font("Tahoma", Font.BOLD, 15));
         sub.setForeground(Ui.GOLD);
-        sub.setAlignmentX(LEFT_ALIGNMENT);
+        sub.setAlignmentX(RIGHT_ALIGNMENT);
 
         JLabel tagline = new JLabel("الصالة · الأوردرات · الدفع · التقارير");
         tagline.setFont(Ui.FONT_SMALL);
         tagline.setForeground(new Color(0xD8C7B4));
-        tagline.setAlignmentX(LEFT_ALIGNMENT);
+        tagline.setAlignmentX(RIGHT_ALIGNMENT);
 
         inner.add(title);
         inner.add(Box.createVerticalStrut(6));
@@ -141,15 +81,11 @@ public class LoginFrame extends JFrame {
         inner.add(tagline);
 
         GridBagConstraints c = new GridBagConstraints();
-        c.anchor = GridBagConstraints.WEST;
-        c.insets = new Insets(0, 40, 0, 40);
+        c.anchor = GridBagConstraints.EAST;
+        c.insets = new Insets(0, 24, 0, 24);
         panel.add(inner, c);
         return panel;
     }
-
-    // ============================================================
-    //  كارت الدخول (شمال)
-    // ============================================================
 
     private JPanel buildFormPanel() {
         JPanel holder = new JPanel(new GridBagLayout());
@@ -178,35 +114,31 @@ public class LoginFrame extends JFrame {
         c.insets = new Insets(4, 0, 22, 0);
         card.add(hint, c);
 
-        // اسم المستخدم
         c.gridy = 2;
         c.insets = new Insets(0, 0, 6, 0);
-        card.add(fieldLabel("اسم المستخدم"), c);
+        card.add(fieldLabel("اسم المستخدم", usernameField), c);
         Ui.field(usernameField);
         c.gridy = 3;
         c.insets = new Insets(0, 0, 16, 0);
         card.add(usernameField, c);
 
-        // الباسورد
         c.gridy = 4;
         c.insets = new Insets(0, 0, 6, 0);
-        card.add(fieldLabel("الباسورد"), c);
+        card.add(fieldLabel("الباسورد", passwordField), c);
         Ui.field(passwordField);
         c.gridy = 5;
         c.insets = new Insets(0, 0, 22, 0);
         card.add(passwordField, c);
 
-        // زرار الدخول بعرض الكارت
         loginButton.setPreferredSize(new Dimension(200, 44));
         c.gridy = 6;
         c.insets = new Insets(0, 0, 10, 0);
         card.add(loginButton, c);
 
-        // رسائل الخطأ / التحقق
         messageArea.setEditable(false);
         messageArea.setLineWrap(true);
         messageArea.setWrapStyleWord(true);
-        messageArea.setOpaque(false);          // شفاف، بياخد لون خلفية الكارت
+        messageArea.setOpaque(false);
         messageArea.setForeground(Ui.RED);
         messageArea.setFont(Ui.FONT_SMALL);
         c.gridy = 7;
@@ -218,18 +150,14 @@ public class LoginFrame extends JFrame {
         return holder;
     }
 
-    private JLabel fieldLabel(String text) {
+    private JLabel fieldLabel(String text, javax.swing.JComponent field) {
         JLabel label = new JLabel(text);
         label.setFont(Ui.FONT_BOLD);
         label.setForeground(Ui.ESPRESSO_2);
+        label.setLabelFor(field);
         return label;
     }
 
-    // ============================================================
-    //  الدخول
-    // ============================================================
-
-    /** بنقرا البيانات ونتأكد منها من الداتابيز. */
     private void doLogin() {
         String username = usernameField.getText().trim();
         String password = new String(passwordField.getPassword());
@@ -250,8 +178,6 @@ public class LoginFrame extends JFrame {
                     String storedHash;
                     Object[] employee;
 
-                    // (1) الطريقة الأساسية: CONVERT(..., 2) بتحوّل العمود الثنائي
-                    //     (varbinary) لنص Hex عشان نقدر نقارنه في الجافا.
                     String sqlHex = "SELECT Employee_id, Name, Role, "
                                   + "       CONVERT(VARCHAR(64), Password_hash, 2) AS HashHex "
                                   + "FROM dbo.Employee "
@@ -260,7 +186,7 @@ public class LoginFrame extends JFrame {
                         ps.setString(1, username);
                         try (ResultSet rs = ps.executeQuery()) {
                             if (!rs.next()) {
-                                return null;              // مفيش موظف بالاسم ده
+                                return null;
                             }
                             storedHash = rs.getString("HashHex");
                             employee = new Object[]{
@@ -270,8 +196,7 @@ public class LoginFrame extends JFrame {
                             };
                         }
                     } catch (SQLException convertFailed) {
-                        // (2) لو العمود نص (NVARCHAR) والـCONVERT رفض النوع ده،
-                        //     بنقرا العمود زي ما هو — القيمة أصلاً نص Hex.
+
                         String sqlText = "SELECT Employee_id, Name, Role, "
                                        + "       Password_hash "
                                        + "FROM dbo.Employee "
@@ -296,9 +221,9 @@ public class LoginFrame extends JFrame {
                         return null;
                     }
                     if (!storedHash.trim().equalsIgnoreCase(PasswordUtil.sha256Hex(password))) {
-                        return null;              // الباسورد غلط
+                        return null;
                     }
-                    return employee;              // صح: رقم الموظف واسمه ودوره
+                    return employee;
                 }
             }
 
@@ -306,12 +231,12 @@ public class LoginFrame extends JFrame {
             protected void done() {
                 loginButton.setEnabled(true);
                 try {
-                    Object[] employee = get();   // هنا بتطلع أي exception حصلت فوق
+                    Object[] employee = get();
                     if (employee == null) {
                         showMessage("اسم المستخدم أو الباسورد غلط", Ui.RED);
                         return;
                     }
-                    // نجح: نفتح الشاشة الرئيسية ونقفل شاشة الدخول
+
                     int employeeId = (Integer) employee[0];
                     String name = (String) employee[1];
                     String role = (String) employee[2];

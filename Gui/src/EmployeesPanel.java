@@ -1,66 +1,13 @@
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JPasswordField;
-import javax.swing.JScrollPane;
-import javax.swing.JTable;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.SwingWorker;
+import java.awt.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.*;
+import java.util.List;
+import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.util.ArrayList;
-import java.util.List;
-
-/**
- * ============================================================
- *  EmployeesPanel - شاشة الموظفين
- * ============================================================
- *
- *  بتعرض كل الموظفين، وبتضيف موظف جديد.
- *
- *  أهم حاجة هنا: الباسورد.
- *  الباسورد مش بيتخزن زي ما هو، بيتحول SHA-256 في PasswordUtil
- *  (نفس الدالة اللي شاشة الدخول بتستخدمها)، وبعدين النص الـHex بيتخزن
- *  في العمود Password_hash.
- *
- *  ولو حسبنا الهاش بطريقة مختلفة عن شاشة الدخول، الموظف الجديد
- *  مش هيقدر يدخل خالص — عشان كده الحساب في كلاس واحد بس.
- *
- *  الاستعلامات:
- *    - العرض:  SELECT Employee_id, Name, Role, Username, Phone, Salary FROM dbo.Employee
- *    - الإضافة: INSERT INTO dbo.Employee (Name, Role, Salary, Username, Password_hash, Phone)
- *              VALUES (?, ?, ?, ?, ?, ?)
- *
- *  عمود Password_hash مش بيتقرا هنا أصلًا، فمفيش أي طريقة تظهر الباسوردات.
- *
- *  الصلاحيات:
- *  الشاشة دي للمدير بس، وده بيحصل على مرحلتين:
- *
- *    1) MainFrame مش بيضيف تاب «الموظفين» أصلًا لو اللي داخل مش مدير.
- *    2) ولو حد وصل للشاشة بأي طريقة تانية، الشاشة نفسها بترفض: ما بتحمّلش
- *       ولا بتعرض بيانات الموظفين خالص، وبتعرض رسالة واضحة مكان الجدول
- *       (buildDeniedView / allowedToViewEmployees).
- *
- *  والإضافة والحذف كذلك للمدير بس، وكل عملية بتعدي على
- *  allowedToManageEmployees() الأول.
- *
- *  القرار كله في Permissions.isManager() — مفيش شرط دور تاني مكتوب هنا.
- */
-public class EmployeesPanel extends JPanel implements RefreshablePanel {
+@SuppressWarnings("serial")
+public final class EmployeesPanel extends JPanel implements RefreshablePanel {
 
     private static final String SQL_EMPLOYEES =
             "SELECT Employee_id, Name, Role, Username, Phone, Salary "
@@ -87,8 +34,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
 
-        // طبقة الحماية: الشاشة دي للمدير بس. لو اللي فتحها مش مدير،
-        // بنبني شاشة رفض بسيطة (مفيش جدول ومفيش تحميل بيانات) وبنسيب الباقي.
         if (!main.isManager()) {
             buildDeniedView();
             return;
@@ -106,8 +51,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         hint.setForeground(Ui.MUTED);
         hint.setFont(Ui.FONT_SMALL);
 
-        // سطر الصلاحية: بيقول للموظف إيه اللي مسموح له قبل ما يدوّر على زرار مش موجود.
-        // (اللي بيوصل هنا مدير دايمًا: غير المدير بياخد شاشة الرفض فوق.)
         permissionLabel.setFont(Ui.FONT_SMALL);
         permissionLabel.setForeground(Ui.MUTED);
         permissionLabel.setText("صلاحيتك: مدير — تقدر تضيف موظف جديد وتحذف موظف.");
@@ -134,20 +77,9 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         addButton.addActionListener(e -> addEmployeeDialog());
         deleteButton.addActionListener(e -> deleteSelectedEmployee());
 
-        Ui.rtl(this);   // واجهة عربية: من اليمين للشمال
+        Ui.rtl(this);
     }
 
-    // ============================================================
-    //  شاشة الرفض (لغير المدير)
-    // ============================================================
-
-    /**
-     * الشاشة اللي بتتعرض لما اللي فتحها مش مدير.
-     *
-     * مفيش جدول ولا استعلام ولا زراير: عنوان الشاشة زي ما هو، وتحته كارت
-     * فيه رسالة واضحة بتقول ليه ممنوع وإيه اللي يعمله. النص نفسه من
-     * Permissions عشان الرسالة تبقى واحدة في كل الشاشات.
-     */
     private void buildDeniedView() {
         Ui.statusLine(statusLabel);
         Ui.setStatus(statusLabel, "مرفوض: شاشة الموظفين من صلاحيات المدير بس", false);
@@ -185,13 +117,9 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         Ui.rtl(this);
     }
 
-    // ============================================================
-    //  تحميل الموظفين
-    // ============================================================
-
     @Override
     public void refreshData() {
-        // حماية قبل أي استعلام: غير المدير ما بيحمّلش بيانات الموظفين خالص.
+
         if (!allowedToViewEmployees()) {
             return;
         }
@@ -249,17 +177,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  إضافة موظف
-    // ============================================================
-
-    /**
-     * هل مسموح للدور اللي داخل يشوف بيانات الموظفين؟
-     *
-     * الشاشة كلها للمدير بس، فغير المدير بيترفض قبل أي قراءة من الداتابيز.
-     * السؤال بيتبعت لـmain.isManager() اللي بيستخدم Permissions.isManager()،
-     * فمفيش شرط دور تاني مكتوب هنا.
-     */
     private boolean allowedToViewEmployees() {
         if (main.isManager()) {
             return true;
@@ -268,13 +185,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         return false;
     }
 
-    /**
-     * الشيك اللي بيحرس عمليات الموظفين.
-     *
-     * أي عملية إضافة أو حذف لازم تعدي من هنا الأول. لو اللي بيعملها
-     * مش مدير، بنرفض ونقول السبب بالعربي — بنفس رسالة Permissions
-     * عشان تبقى رسالة واحدة في كل الشاشات.
-     */
     private boolean allowedToManageEmployees(String action) {
         if (main.isManager()) {
             return true;
@@ -335,7 +245,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
             return;
         }
 
-        // ---------- التحقق ----------
         String name = nameField.getText().trim();
         String username = usernameField.getText().trim();
         String phone = phoneField.getText().trim();
@@ -372,8 +281,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
             return;
         }
 
-        // ---------- الهاش ----------
-        // الباسورد بيتحول SHA-256 هنا، والنص الـHex هو اللي بيتخزن.
         String hash = PasswordUtil.sha256Hex(password);
 
         addButton.setEnabled(false);
@@ -393,7 +300,7 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
                     ps.setString(2, role);
                     ps.setBigDecimal(3, salary);
                     ps.setString(4, username);
-                    ps.setString(5, hash);            // الهاش مش الباسورد
+                    ps.setString(5, hash);
                     if (phone.isEmpty()) {
                         ps.setNull(6, java.sql.Types.NVARCHAR);
                     } else {
@@ -421,24 +328,6 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  حذف موظف (مدير بس)
-    // ============================================================
-
-    /**
-     * بتحذف الموظف المختار من الجدول.
-     *
-     * ترتيب الشيك:
-     *   1) صلاحية: اللي بيعمل الحذف مدير؟
-     *   2) اختار صف من الجدول؟
-     *   3) مش بيحذف نفسه؟
-     *   4) تأكيد من المستخدم (الحذف مش بيرجع).
-     *   5) الحذف في الداتابيز.
-     *
-     * لو الموظف له أوردرات أو دفعات، الداتابيز بترفض الحذف (مفتاح أجنبي،
-     * كود 547) عشان الفواتير القديمة تفضل باسم موظف معروف — بنحوّل الخطأ
-     * ده لرسالة عربي تقول السبب بدل ما يطلع للمستخدم كود SQL.
-     */
     private void deleteSelectedEmployee() {
         if (!allowedToManageEmployees("حذف موظف")) {
             return;
@@ -502,13 +391,11 @@ public class EmployeesPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** رسالة الحذف: لو السبب إن الموظف له أوردرات/دفعات، نقولها بالمصري مش بكود SQL. */
     private String deleteErrorText(Exception ex, String name) {
         Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
         if (cause instanceof java.sql.SQLException) {
             java.sql.SQLException sql = (java.sql.SQLException) cause;
-            // 547 = كود SQL Server لمخالفة مفتاح أجنبي.
-            // 23xxx = نفس المعنى في معيار SQL (بيطلع من أي داتابيز تانية).
+
             String state = sql.getSQLState();
             boolean foreignKey = sql.getErrorCode() == 547
                     || (state != null && state.startsWith("23"));

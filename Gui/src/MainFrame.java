@@ -1,55 +1,15 @@
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
+import java.awt.*;
+import javax.swing.*;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-
-/**
- * ============================================================
- *  MainFrame - الشاشة الرئيسية (بيت التنقل)
- * ============================================================
- *
- *  بعد الدخول، الشاشة دي بتفتح وبتجمع كل الشاشات في تابات:
- *
- *     الطرابيز  |  الأوردر  |  الدفع  |  المنيو  |  التقارير  |  الموظفين
- *
- *  كل تاب عبارة عن JPanel لوحده في ملف لوحده، وكلهم بيعملوا
- *  implements RefreshablePanel.
- *
- *  فكرة مهمة: لما المستخدم يفتح تاب، بننادي refreshData() بتاعته،
- *  فالبيانات بتتحمل من الداتابيز في اللحظة دي — مش مرة واحدة عند فتح
- *  البرنامج. يعني لو طرابيزة اتفتح عليها أوردر من شاشة تانية،
- *  لما ترجع لشاشة الطرابيز هتلاقيها محدّثة.
- *
- *  الشاشة دي كمان هي اللي بتعرف مين الموظف اللي داخل (رقمه واسمه ودوره)،
- *  وكل الشاشات بتاخد منه الرقم ده عشان تسجله في الأوردر والدفع.
- *
- *  الشكل:
- *    - هيدر غامق (بني محمّص) فيه اسم البرنامج + اسم الموظف + تسجيل خروج،
- *      وتحته خط ذهبي رفيع بيفصل الهيدر عن المحتوى.
- *    - التابات في النص، والتاب المفتوح تحته خط طوبي (لون العلامة).
- *    - فوتر هادي تحت فيه حالة البرنامج وآخر نتيجة.
- */
-public class MainFrame extends JFrame {
+@SuppressWarnings("serial")
+public final class MainFrame extends JFrame {
 
     private final int employeeId;
     private final String employeeName;
     private final String role;
 
     private final JTabbedPane tabs = new JTabbedPane();
-    private final JLabel statusBar = new JLabel(" ");
+    private final JLabel statusBar = new JLabel("جاهز");
     private final JLabel statusDot = new JLabel("●");
 
     private final TablesPanel tablesPanel;
@@ -66,7 +26,6 @@ public class MainFrame extends JFrame {
         this.employeeName = employeeName;
         this.role = role;
 
-        // ---------- إنشاء الشاشات (كل واحدة بتاخد الشاشة الأم عشان تتنقل بينهم) ----------
         tablesPanel    = new TablesPanel(this);
         orderPanel     = new OrderPanel(this);
         paymentPanel   = new PaymentPanel(this);
@@ -81,7 +40,6 @@ public class MainFrame extends JFrame {
         tabs.addTab("التقارير", reportsPanel);
         tabs.addTab("الموظفين", employeesPanel);
 
-        // كل ما تاب يتفتح، بنحمّل بياناته من جديد
         tabs.addChangeListener(e -> {
             Component selected = tabs.getSelectedComponent();
             if (selected instanceof RefreshablePanel) {
@@ -102,23 +60,13 @@ public class MainFrame extends JFrame {
         add(buildFooter(), BorderLayout.SOUTH);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(1240, 800);
-        setMinimumSize(new Dimension(1080, 680));
-        setLocationRelativeTo(null);
+        Ui.fitWindow(this, new Dimension(1240, 800), new Dimension(900, 600));
 
-        // واجهة عربية: الاتجاه من اليمين للشمال
-        // (Ui.rtl على الشاشة بتحط الاتجاه على المحتوى بس، عشان زرار
-        //  الإغلاق يفضل على اليمين زي أي برنامج ويندوز)
         Ui.rtl(this);
 
-        // أول تحميل لشاشة الطرابيز
         SwingUtilities.invokeLater(tablesPanel::refreshData);
         SwingUtilities.invokeLater(tabs::requestFocusInWindow);
     }
-
-    // ============================================================
-    //  بيانات الموظف اللي داخل (بتستخدمها الشاشات التانية)
-    // ============================================================
 
     public int getEmployeeId() {
         return employeeId;
@@ -132,37 +80,23 @@ public class MainFrame extends JFrame {
         return role;
     }
 
-    /**
-     * هل الموظف اللي داخل مدير؟
-     *
-     * الدور جاي من عمود Role في جدول Employee وقت تسجيل الدخول،
-     * والشاشات بتسأل السؤال ده بدل ما تفتكر إن كل اللي فتح البرنامج مدير.
-     * القاعدة نفسها في Permissions عشان تبقى في مكان واحد.
-     */
     public boolean isManager() {
         return Permissions.isManager(role);
     }
 
-    /** اسم الدور بالعربي (مدير / ويتر) للعرض في الهيدر. */
     public String getRoleArabic() {
         return Permissions.roleArabic(role);
     }
 
-    // ============================================================
-    //  التنقل بين الشاشات
-    // ============================================================
-
-    /** يفتح تاب الأوردر على أوردر معيّن (بيتندّه من شاشة الطرابيز). */
     public void showOrderTab(int orderId) {
         orderPanel.setPendingOrder(orderId);
         if (tabs.getSelectedComponent() == orderPanel) {
             orderPanel.refreshData();
         } else {
-            tabs.setSelectedComponent(orderPanel);   // الـlistener فوق هو اللي بيحمّل
+            tabs.setSelectedComponent(orderPanel);
         }
     }
 
-    /** يفتح تاب الدفع على أوردر معيّن (بيتندّه من شاشة الأوردر بعد التأكيد). */
     public void showPaymentTab(int orderId) {
         paymentPanel.setPendingOrder(orderId);
         if (tabs.getSelectedComponent() == paymentPanel) {
@@ -172,17 +106,11 @@ public class MainFrame extends JFrame {
         }
     }
 
-    /** شريط الحالة اللي تحت: كل شاشة بتكتب فيه آخر نتيجة. */
     public void setStatus(String text, boolean ok) {
         Ui.setStatus(statusBar, text, ok);
         statusDot.setForeground(ok ? Ui.GREEN : Ui.RED);
     }
 
-    // ============================================================
-    //  أجزاء الشاشة
-    // ============================================================
-
-    /** الهيدر: بني محمّص غامق + خط ذهبي رفيع تحت، والمحتوى كله فاتح. */
     private JPanel buildHeader() {
         JPanel header = new JPanel(new BorderLayout()) {
             @Override
@@ -200,7 +128,6 @@ public class MainFrame extends JFrame {
         header.setOpaque(false);
         header.setBorder(BorderFactory.createEmptyBorder(14, 20, 17, 20));
 
-        // اسم البرنامج (على اليمين في واجهة عربية)
         JLabel title = new JLabel("نظام إدارة المطعم");
         title.setFont(Ui.FONT_TITLE);
         title.setForeground(Ui.CREAM);
@@ -214,7 +141,6 @@ public class MainFrame extends JFrame {
         brand.add(title);
         brand.add(subtitle);
 
-        // اسم الموظف + الدور في كبسولة فاتحة
         JLabel welcome = new JLabel("  " + employeeName + "  ·  " + Permissions.roleArabic(role) + "  ");
         welcome.setFont(Ui.FONT_BOLD);
         welcome.setForeground(Ui.ESPRESSO);
@@ -248,7 +174,6 @@ public class MainFrame extends JFrame {
         return header;
     }
 
-    /** الفوتر: خلفية بيضا + خط رفيع فوق، فيه آخر نتيجة على اليمين ومعلومات البرنامج على الشمال. */
     private JPanel buildFooter() {
         statusDot.setFont(new Font("Dialog", Font.PLAIN, 12));
         statusDot.setForeground(Ui.GREEN);

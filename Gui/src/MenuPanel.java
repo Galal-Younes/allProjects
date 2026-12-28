@@ -1,74 +1,17 @@
-import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
-import javax.swing.JTable;
-import javax.swing.JTextField;
-import javax.swing.SwingWorker;
+import java.awt.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.*;
+import java.util.List;
+import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.Types;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-/**
- * ============================================================
- *  MenuPanel - شاشة المنيو
- * ============================================================
- *
- *  الشاشة مقسومة نصين:
- *     شمال: التصنيفات (dbo.Category)
- *     يمين: أصناف التصنيف المختار (dbo.MenuItem)
- *
- *  اللي بتعمله:
- *    - تضيف تصنيف جديد
- *    - تضيف صنف جديد (اسم + سعر + تصنيف + متاح ولا لأ)
- *    - تعدّل صنف موجود
- *    - توقف صنف / ترجّعه متاح تاني (بدل ما تحذفه)
- *    - تحدد الإضافات المسموحة للصنف (dbo.MenuItemAddition)
- *
- *  ليه "إيقاف" مش "حذف"؟
- *  لأن الأوردرات القديمة بتشاور على الصنف (OrderItem.MenuItem_id)،
- *  فحذفه كان هيبوّظ تاريخ المبيعات. عمود Is_available بيخلي الصنف
- *  يختفي من شاشة الأوردر ويبقى موجود في التقارير.
- *
- *  الاستعلامات:
- *    1) التصنيفات:  SELECT Category_id, Name FROM dbo.Category
- *    2) الأصناف:    SELECT ... FROM dbo.MenuItem JOIN dbo.Category
- *    3) تصنيف جديد: INSERT INTO dbo.Category (Name) VALUES (?)
- *    4) صنف جديد:   INSERT INTO dbo.MenuItem (Name, MenuItem_price, Category_id, Is_available)
- *    5) تعديل:      UPDATE dbo.MenuItem SET ... WHERE MenuItem_id = ?
- *    6) إيقاف/تشغيل: UPDATE dbo.MenuItem SET Is_available = ? WHERE MenuItem_id = ?
- *    7) الإضافات:   SELECT/INSERT/DELETE على dbo.MenuItemAddition
- */
-public class MenuPanel extends JPanel implements RefreshablePanel {
+@SuppressWarnings("serial")
+public final class MenuPanel extends JPanel implements RefreshablePanel {
 
     private static final String SQL_CATEGORIES =
             "SELECT Category_id, Name FROM dbo.Category ORDER BY Name";
 
-    /** كل الأصناف مع اسم التصنيف. الفلتر بالتصنيف بيتم في الجافا عشان
-     القايمة صغيرة، ولو كبرت نضيف WHERE Category_id = ? بدل كده. */
     private static final String SQL_ITEMS =
             "SELECT mi.MenuItem_id, mi.Name, mi.MenuItem_price, mi.Is_available, "
                     + "       mi.Category_id, c.Name AS Category_name "
@@ -105,10 +48,8 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
     private final JButton toggleItemButton = Ui.secondary("إيقاف / تشغيل الصنف");
     private final JButton additionsButton = Ui.secondary("إضافات الصنف");
 
-    /** كل الأصناف اللي جاية من الداتابيز (بنفلتر منها في الجافا). */
     private final List<ItemRow> allItems = new ArrayList<>();
 
-    /** التصنيف المختار، أو -1 يعني "كل التصنيفات". */
     private int selectedCategoryId = -1;
 
     public MenuPanel(MainFrame main) {
@@ -116,7 +57,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
 
-        // ---------- جدول التصنيفات ----------
         Ui.prepare(categoryTable);
         categoryTable.getColumnModel().getColumn(0).setPreferredWidth(50);
         categoryTable.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
@@ -127,7 +67,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
             }
         });
 
-        // ---------- جدول الأصناف ----------
         Ui.prepare(itemTable);
         itemTable.getColumnModel().getColumn(0).setPreferredWidth(50);
         itemTable.getColumnModel().getColumn(1).setPreferredWidth(200);
@@ -150,7 +89,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         right.add(Ui.sectionLabel("أصناف التصنيف المختار"), BorderLayout.NORTH);
         right.add(Ui.tableCard(new JScrollPane(itemTable)), BorderLayout.CENTER);
 
-        // في الواجهة العربية البداية على اليمين: التصنيفات يمين والأصناف شمال
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, right, left);
         split.setResizeWeight(0.78);
         split.setBorder(BorderFactory.createEmptyBorder());
@@ -158,7 +96,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         split.setDividerSize(12);
         split.setBackground(Ui.CREAM);
 
-        // ---------- الأزرار ----------
         JPanel bar = Ui.framed(new BorderLayout(0, 6));
         bar.add(Ui.toolbar(addItemButton, editItemButton, toggleItemButton, additionsButton,
                         Ui.separator(), addCategoryButton, Ui.separator(), refreshButton),
@@ -196,12 +133,8 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         toggleItemButton.addActionListener(e -> toggleAvailability());
         additionsButton.addActionListener(e -> manageAdditions());
 
-        Ui.rtl(this);   // واجهة عربية: من اليمين للشمال
+        Ui.rtl(this);
     }
-
-    // ============================================================
-    //  تحميل البيانات
-    // ============================================================
 
     @Override
     public void refreshData() {
@@ -253,7 +186,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                     allItems.clear();
                     allItems.addAll((List<ItemRow>) result[1]);
 
-                    // نحافظ على التصنيف المختار لو لسه موجود
                     int keepId = selectedCategoryId;
 
                     categoryModel.setRowCount(0);
@@ -262,7 +194,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                         categoryModel.addRow(new Object[]{row[0], row[1]});
                     }
 
-                    // نرجّع الاختيار زي ما كان
                     selectedCategoryId = keepId;
                     selectCategoryRow(keepId);
 
@@ -278,7 +209,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** بتملا جدول الأصناف حسب التصنيف المختار (كل ده في الذاكرة، مفيش استعلام). */
     private void fillItemTable() {
         itemModel.setRowCount(0);
         for (ItemRow item : allItems) {
@@ -296,8 +226,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
     }
 
     private void selectCategoryRow(int categoryId) {
-        // بنختار صف الموديل الأول، وبعدين نحوله لرقم صف في الجدول:
-        // لو المستخدم رتّب عمود التصنيف، رقم الموديل مش هو رقم اللي بيتحط عليه الاختيار.
+
         int modelRow = -1;
         for (int i = 0; i < categoryModel.getRowCount(); i++) {
             int id = (Integer) categoryModel.getValueAt(i, 0);
@@ -307,7 +236,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
             }
         }
         if (modelRow < 0 && categoryModel.getRowCount() > 0) {
-            modelRow = 0;   // "كل التصنيفات"
+            modelRow = 0;
         }
         if (modelRow < 0) {
             return;
@@ -318,15 +247,11 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }
     }
 
-    // ============================================================
-    //  إضافة تصنيف
-    // ============================================================
-
     private void addCategory() {
         String name = JOptionPane.showInputDialog(this, "اسم التصنيف الجديد:", "تصنيف جديد",
                 JOptionPane.PLAIN_MESSAGE);
         if (name == null) {
-            return;   // لغى
+            return;
         }
         name = name.trim();
         if (name.isEmpty()) {
@@ -340,11 +265,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                 "تمت إضافة التصنيف: " + categoryName);
     }
 
-    // ============================================================
-    //  إضافة / تعديل صنف
-    // ============================================================
-
-    /** null = إضافة صنف جديد، غير كده = تعديل الصنف ده. */
     private void itemDialog(ItemRow existing) {
         if (categoryModel.getRowCount() <= 1) {
             Ui.error(this, "لازم يكون عندك تصنيف واحد على الأقل.\nاضغط \"تصنيف جديد\" الأول.");
@@ -356,7 +276,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                 existing == null ? "" : existing.price.toPlainString(), 10);
 
         JComboBox<CategoryOption> categoryCombo = new JComboBox<>();
-        for (int i = 1; i < categoryModel.getRowCount(); i++) {   // بنتخطى صف "كل التصنيفات"
+        for (int i = 1; i < categoryModel.getRowCount(); i++) {
             int id = (Integer) categoryModel.getValueAt(i, 0);
             String name = String.valueOf(categoryModel.getValueAt(i, 1));
             categoryCombo.addItem(new CategoryOption(id, name));
@@ -388,7 +308,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
             return;
         }
 
-        // ---------- التحقق من المدخلات ----------
         String name = nameField.getText().trim();
         if (name.isEmpty()) {
             Ui.error(this, "اسم الصنف مطلوب.");
@@ -416,7 +335,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         boolean available = availableBox.isSelected();
 
         if (existing == null) {
-            // صنف جديد
+
             runWrite("INSERT INTO dbo.MenuItem (Name, MenuItem_price, Category_id, Is_available) "
                             + "VALUES (?, ?, ?, ?)",
                     ps -> {
@@ -427,7 +346,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                     },
                     "تمت إضافة الصنف: " + name);
         } else {
-            // تعديل صنف موجود
+
             runWrite("UPDATE dbo.MenuItem SET Name = ?, MenuItem_price = ?, "
                             + "Category_id = ?, Is_available = ? WHERE MenuItem_id = ?",
                     ps -> {
@@ -440,10 +359,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                     "تم تعديل الصنف: " + name);
         }
     }
-
-    // ============================================================
-    //  إيقاف / تشغيل صنف
-    // ============================================================
 
     private void toggleAvailability() {
         ItemRow row = selectedItem();
@@ -466,10 +381,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
                 },
                 newState ? ("الصنف " + row.name + " رجع متاح") : ("الصنف " + row.name + " اتوقف"));
     }
-
-    // ============================================================
-    //  الإضافات المسموحة للصنف (MenuItemAddition)
-    // ============================================================
 
     private void manageAdditions() {
         ItemRow item = selectedItem();
@@ -529,7 +440,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** دايلوج فيه checkbox لكل إضافة، والمعلّم هو المسموح للصنف. */
     private void showAdditionsDialog(ItemRow item, List<Object[]> additions, Set<Integer> linked) {
         if (additions.isEmpty()) {
             Ui.info(this, "مفيش إضافات معرّفة في الداتابيز أصلًا (جدول dbo.Addition فاضي).");
@@ -569,8 +479,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
             }
         }
 
-        // الحفظ في transaction واحدة: نمسح القديم ونكتب الاختيار الجديد،
-        // عشان مايحصلش إن نص التعديل يتسجل ونصه لأ.
         new SwingWorker<Void, Void>() {
 
             @Override
@@ -614,11 +522,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  تنفيذ عملية كتابة (INSERT / UPDATE) في SwingWorker
-    // ============================================================
-
-    /** واجهة صغيرة عشان نمرّر تجهيز الـPreparedStatement لكل عملية كتابة. */
     private interface StatementSetter {
         void set(PreparedStatement ps) throws Exception;
     }
@@ -654,10 +557,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  أدوات مساعدة
-    // ============================================================
-
     private int selectedCategoryId() {
         int viewRow = categoryTable.getSelectedRow();
         if (viewRow < 0) {
@@ -665,7 +564,7 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }
         int row = categoryTable.convertRowIndexToModel(viewRow);
         int id = (Integer) categoryModel.getValueAt(row, 0);
-        // صف "الكل" كوده -1
+
         return id;
     }
 
@@ -700,10 +599,6 @@ public class MenuPanel extends JPanel implements RefreshablePanel {
         }
         return "مشكلة غير متوقعة: " + cause.getMessage();
     }
-
-    // ============================================================
-    //  صفوف البيانات
-    // ============================================================
 
     private static class ItemRow {
         final int menuItemId;

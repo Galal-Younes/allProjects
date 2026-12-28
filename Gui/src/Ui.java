@@ -1,106 +1,43 @@
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JTable;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.SwingConstants;
-import javax.swing.UIManager;
-import javax.swing.border.AbstractBorder;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellRenderer;
-
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.Insets;
-import java.awt.RenderingHints;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import com.formdev.flatlaf.FlatLightLaf;
+import java.awt.*;
+import java.awt.event.*;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
-import java.util.Collections;
-import java.util.Map;
+import java.util.*;
+import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
 
-/**
- * ============================================================
- *  Ui - الهوية البصرية والأدوات المشتركة
- * ============================================================
- *
- *  الملف ده هو "دليل الألوان" بتاع البرنامج. كل شاشة بتاخد منه
- *  الألوان والخطوط والأزرار والجداول، فالشكل يبقى واحد في كل حتة.
- *
- *  ليه الباليت دي بالظبط؟ (نفس الكلام اللي يتقال في المناقشة)
- *  ----------------------------------------------------------
- *  - الطوبي (Terracotta #B5502F): لون دافي مأخوذ من الفخار والصلصة،
- *    الألوان الدافية بتحرّك الشهية وبتدي إحساس بالطاقة والحماس،
- *    وهو لون العلامة الأساسي (الهيدر، الاختيار، الأزرار المهمة).
- *  - الكريمي (Cream #FAF5EC): خلفية دافية مش بيضا ساطعة، بترتاح
- *    عليها العين في شيفت طويل، وبتدي إحساس الملمس الورقي/الكتاني.
- *  - البني المحمّص (Espresso #3B2A23): لون القهوة والتحميص، بيثبّت
- *    الشكل ويوصل أعلى تباين مع الكريمي (12.5:1) فالنص مقروء جدًا.
- *  - الزيتوني (Olive #5C6B3C): أخضر زيت الزيتون والأعشاب، لون طبيعي
- *    بيهدّي الشكل ويمنع إن الأحمر الطوبي يبقى صارخ لوحده.
- *  - الذهبي (Gold #C99A2E): لون الكراميل/الخبز المحمّر، بنستخدمه
- *    باقتصاد في زرار واحد بس في كل شاشة (الإجراء الأساسي)،
- *    عشان العين تعرف تروح فين على طول من غير ما تتشتت.
- *  - الأخضر الغامق (Green #2F6B45) والأحمر الطوبي (Red #A63A28):
- *    للنجاح والخطأ، ولحالة الطرابيزة (فاضية/مشغولة). الاتنين
- *    متظبطين على نفس درجة الإضاءة تقريبًا عشان يبانوا متوازنين.
- *
- *  كل الألوان دي اتظبطت إن التباين مع الخلفية 4.5:1 على الأقل
- *  (معيار WCAG AA) فالنص مقروء حتى على شاشة المطعم الضعيفة.
- *
- *  الملف كمان فيه:
- *    - الخطوط (كلها Tahoma لأن العربي بيطلع بيها نضيف على ويندوز).
- *    - الأزرار (زر واحد بيتصرّف في كل الحالات: عادي/هوفر/مضغوط/مقفول).
- *    - الجداول (رأس غامق، صفوف متبادلة، اختيار طوبي).
- *    - الكروت (إطار مدوّر + ظل خفيف) عشان الشاشة تبان مقسّمة لمجموعات.
- */
+@SuppressWarnings("serial")
 public final class Ui {
 
-    // ============================================================
-    //  1) الباليت (الألوان)
-    // ============================================================
-    public static final Color ESPRESSO     = new Color(0x3B2A23);  // بني محمّص: الهيدر والعناوين
-    public static final Color ESPRESSO_2   = new Color(0x5B463A);  // بني أفتح: نص ثانوي غامق
-    public static final Color CREAM        = new Color(0xFAF5EC);  // خلفية الشاشة
-    public static final Color SURFACE      = new Color(0xFFFFFF);  // الكروت والجداول
-    public static final Color SAND         = new Color(0xEFE4D2);  // هوفر فاتح / فواصل
-    public static final Color LINE         = new Color(0xE2D5C2);  // حدود الكروت والجداول
-    public static final Color TERRA        = new Color(0xB5502F);  // العلامة: طوبي
+    public static final Color ESPRESSO     = new Color(0x3B2A23);
+    public static final Color ESPRESSO_2   = new Color(0x5B463A);
+    public static final Color CREAM        = new Color(0xFAF5EC);
+    public static final Color SURFACE      = new Color(0xFFFFFF);
+    public static final Color SAND         = new Color(0xEFE4D2);
+    public static final Color LINE         = new Color(0xE2D5C2);
+    public static final Color TERRA        = new Color(0xB5502F);
     public static final Color TERRA_HOVER  = new Color(0xC25C38);
     public static final Color TERRA_DARK   = new Color(0x8E3D24);
-    public static final Color GOLD         = new Color(0xC99A2E);  // الإجراء الأساسي (باقتصاد)
+    public static final Color GOLD         = new Color(0xC99A2E);
     public static final Color GOLD_HOVER   = new Color(0xD9AC45);
     public static final Color GOLD_DARK    = new Color(0xA87D1F);
-    public static final Color OLIVE        = new Color(0x5C6B3C);  // أخضر زيتوني: توازن
-    public static final Color MUTED        = new Color(0x7A6A5C);  // نص ثانوي
-    public static final Color GREEN        = new Color(0x2F6B45);  // نجاح / فاضية
+    public static final Color OLIVE        = new Color(0x5C6B3C);
+    public static final Color MUTED        = new Color(0x7A6A5C);
+    public static final Color GREEN        = new Color(0x2F6B45);
     public static final Color GREEN_TEXT   = new Color(0x245B36);
     public static final Color GREEN_BG     = new Color(0xE3EFE6);
-    public static final Color RED          = new Color(0xA63A28);  // خطأ / مشغولة
+    public static final Color RED          = new Color(0xA63A28);
     public static final Color RED_TEXT     = new Color(0x8E2F1F);
     public static final Color RED_BG       = new Color(0xFAE7E2);
     public static final Color DISABLED_BG  = new Color(0xEDE4D6);
     public static final Color DISABLED_FG  = new Color(0xA2937F);
-    public static final Color ROW_ALT      = new Color(0xFBF7F0);  // الصفوف المتبادلة
-    public static final Color GOLD_SOFT    = new Color(0xFBF1D9);  // خلفية كارت الإجمالي
+    public static final Color ROW_ALT      = new Color(0xFBF7F0);
+    public static final Color GOLD_SOFT    = new Color(0xFBF1D9);
 
-    // ============================================================
-    //  2) الخطوط
-    // ============================================================
-    private static final String FAMILY = "Tahoma";
+    private static final String FAMILY = java.util.Arrays.asList(
+            GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames())
+            .contains("Tahoma") ? "Tahoma" : Font.DIALOG;
     public static final Font FONT        = new Font(FAMILY, Font.PLAIN, 14);
     public static final Font FONT_BOLD   = new Font(FAMILY, Font.BOLD, 14);
     public static final Font FONT_SMALL  = new Font(FAMILY, Font.PLAIN, 12);
@@ -108,46 +45,26 @@ public final class Ui {
     public static final Font FONT_TITLE  = new Font(FAMILY, Font.BOLD, 20);
     public static final Font FONT_BIG    = new Font(FAMILY, Font.BOLD, 22);
 
-    /** مسافات موحّدة: 16 حوالين الشاشة، 10 بين العناصر. */
     public static final int PAD = 16;
     public static final int GAP = 10;
 
-    /** تنسيق الفلوس: فاصلة للآلاف وفاصلتين عشريتين. */
-    private static final DecimalFormat MONEY = new DecimalFormat("#,##0.00");
+    private static final ThreadLocal<DecimalFormat> MONEY =
+            ThreadLocal.withInitial(() -> new DecimalFormat("#,##0.00"));
 
     private Ui() {
     }
 
-    // ============================================================
-    //  3) إعداد البرنامج مرة واحدة
-    // ============================================================
-
-    /**
-     * بتتندّه مرة واحدة عند بداية البرنامج (في LoginFrame.main).
-     * بتحمّل FlatLaf (شكل حديث ونضيف) لو موجودة، وبعدين بتظبط
-     * ألوان كل العناصر على الباليت بتاعتنا.
-     * لو الـjar مش موجود، البرنامج بيكمل بشكل Java العادي — مفيش كراش.
-     */
     public static void setup() {
-        try {
-            com.formdev.flatlaf.FlatLightLaf.setup();
-            // حواف مدوّرة وشكل أنضف للأزرار وحقول الإدخال
-            UIManager.put("Component.arc", 10);
-            UIManager.put("Component.focusWidth", 2);
-            UIManager.put("Button.arc", 10);
-            UIManager.put("TextComponent.arc", 8);
-            UIManager.put("ScrollBar.width", 12);
-            UIManager.put("ScrollBar.thumbArc", 12);
-            UIManager.put("ScrollBar.thumbInsets", new Insets(2, 2, 2, 2));
-        } catch (Throwable noFlatLaf) {
-            try {
-                UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
-            } catch (Exception ignored) {
-                // البرنامج بيكمل بالشكل الافتراضي
-            }
-        }
+        FlatLightLaf.setup();
 
-        // ---------- الخطوط ----------
+        UIManager.put("Component.arc", 10);
+        UIManager.put("Component.focusWidth", 2);
+        UIManager.put("Button.arc", 10);
+        UIManager.put("TextComponent.arc", 8);
+        UIManager.put("ScrollBar.width", 12);
+        UIManager.put("ScrollBar.thumbArc", 12);
+        UIManager.put("ScrollBar.thumbInsets", new Insets(2, 2, 2, 2));
+
         for (String key : new String[]{
                 "Label.font", "Button.font", "TextField.font", "PasswordField.font",
                 "TextArea.font", "ComboBox.font", "CheckBox.font", "RadioButton.font",
@@ -158,7 +75,6 @@ public final class Ui {
         UIManager.put("TableHeader.font", FONT_BOLD);
         UIManager.put("TabbedPane.font", FONT_BOLD);
 
-        // ---------- الباليت على كل العناصر ----------
         UIManager.put("Component.accentColor", TERRA);
         UIManager.put("Component.focusColor", TERRA);
         UIManager.put("Component.focusedBorderColor", TERRA);
@@ -221,33 +137,16 @@ public final class Ui {
         UIManager.put("ToolTip.background", ESPRESSO);
         UIManager.put("ToolTip.foreground", CREAM);
 
-        // نصوص أزرار الرسائل (JOptionPane) بالعربي بدل OK / Cancel
         UIManager.put("OptionPane.okButtonText", "موافق");
         UIManager.put("OptionPane.cancelButtonText", "إلغاء");
         UIManager.put("OptionPane.yesButtonText", "أيوه");
         UIManager.put("OptionPane.noButtonText", "لأ");
     }
 
-    /**
-     * بتخلي الشاشة من اليمين للشمال (زي أي واجهة عربي).
-     * لازم تتندّه في آخر constructor بعد ما كل العناصر تكون اتضافت،
-     * عشان الإعداد ينتقل لكل العناصر اللي جوه.
-     */
     public static void rtl(Component component) {
         component.applyComponentOrientation(java.awt.ComponentOrientation.RIGHT_TO_LEFT);
     }
 
-    /**
-     * نفس الحكاية، بس لشاشة كاملة (JFrame / JDialog).
-     *
-     * ليه دي مكتوبة لوحدها؟
-     * لأن شريط العنوان بتاع الويندوز (زرار الإغلاق والتصغير والتكبير)
-     * بيتقلب هو كمان لو عملنا RTL على الشاشة نفسها، فزرار الإغلاق
-     * يروح على الشمال — وده مش مكانه في الويندوز.
-     * عشان كده بنعمل RTL على المحتوى (الـcontent pane) بس: كل اللي جوه
-     * الشاشة بيفضل من اليمين للشمال زي ما هو، وشريط العنوان بيفضل زي ما
-     * الويندوز بيرسمه، فالزرار على اليمين.
-     */
     public static void rtl(java.awt.Window window) {
         if (window instanceof javax.swing.RootPaneContainer) {
             ((javax.swing.RootPaneContainer) window).getRootPane().getContentPane()
@@ -255,35 +154,35 @@ public final class Ui {
         }
     }
 
-    // ============================================================
-    //  4) الفلوس
-    // ============================================================
+    public static void fitWindow(Window window, Dimension preferred, Dimension minimum) {
+        GraphicsConfiguration screen = window.getGraphicsConfiguration();
+        Rectangle bounds = screen.getBounds();
+        Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(screen);
+        int width = Math.max(1, bounds.width - insets.left - insets.right);
+        int height = Math.max(1, bounds.height - insets.top - insets.bottom);
+        window.setMinimumSize(new Dimension(Math.min(minimum.width, width), Math.min(minimum.height, height)));
+        window.setSize(Math.min(preferred.width, width), Math.min(preferred.height, height));
+        window.setLocationRelativeTo(null);
+    }
 
-    /** 1234.5  ->  "1,234.50" */
     public static String money(BigDecimal value) {
-        return value == null ? "0.00" : MONEY.format(value);
+        return value == null ? "0.00" : MONEY.get().format(value);
     }
 
-    /** 1234.5  ->  "1,234.50" */
     public static String money(double value) {
-        return MONEY.format(value);
+        return MONEY.get().format(value);
     }
 
-    // ============================================================
-    //  5) الأزرار
-    // ============================================================
-
-    /** أنواع الأزرار: كل نوع ليه دوره، وده اللي بيخلي الشكل مفهوم. */
     public enum Kind {
-        /** الإجراء الأساسي في الشاشة — ذهبي، واحد بس لكل شاشة. */
+
         PRIMARY,
-        /** إجراء مهم بس مش الأساسي (زي تأكيد الأوردر) — طوبي بلون العلامة. */
+
         BRAND,
-        /** إجراء عادي — أبيض بإطار. */
+
         SECONDARY,
-        /** إجراء خطر (حذف/إلغاء) — إطار أحمر ونص أحمر، مش مليان عشان مايبقاش صارخ. */
+
         DANGER,
-        /** إجراء خفيف (تحديث) — من غير إطار. */
+
         GHOST
     }
 
@@ -307,11 +206,6 @@ public final class Ui {
         return new StyledButton(text, Kind.GHOST);
     }
 
-    /**
-     * الزر الموحّد: بيرسم نفسه (مستطيل مدوّر) في كل الحالات:
-     * عادي، ماوس فوقه، مضغوط، ومقفول. وكل الحالات دي بتيجي من
-     * الباليت فوق، فمفيش لون بيتكتب جوه الشاشات.
-     */
     public static final class StyledButton extends JButton {
 
         private final Kind kind;
@@ -400,7 +294,6 @@ public final class Ui {
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
             }
 
-            // حلقة تركيز خفيفة لو المستخدم واصل بالكيبورد
             if (isFocusOwner() && isEnabled()) {
                 g2.setColor(new Color(0xC99A2E));
                 g2.setStroke(new BasicStroke(1.6f));
@@ -413,11 +306,6 @@ public final class Ui {
         }
     }
 
-    // ============================================================
-    //  6) الكروت والعناوين
-    // ============================================================
-
-    /** كارت: خلفية بيضا + إطار مدوّر رفيع + حشوة داخلية. */
     public static JPanel card(java.awt.LayoutManager layout) {
         JPanel panel = new JPanel(layout);
         panel.setOpaque(false);
@@ -426,7 +314,6 @@ public final class Ui {
         return panel;
     }
 
-    /** نفس الكارت بس بظل/إطار مرسوم حواليه. */
     public static JPanel framed(java.awt.LayoutManager layout) {
         JPanel panel = new JPanel(layout) {
             @Override
@@ -446,7 +333,6 @@ public final class Ui {
         return panel;
     }
 
-    /** عنوان الشاشة: سطر كبير + سطر توضيحي صغير. */
     public static JPanel screenHeader(String title, String subtitle) {
         JLabel t = new JLabel(title);
         t.setFont(FONT_TITLE);
@@ -456,13 +342,11 @@ public final class Ui {
         s.setFont(FONT_SMALL);
         s.setForeground(MUTED);
 
-        // BoxLayout مش GridLayout: الـGridLayout بيساوي ارتفاع السطور
-        // فكان بيعمل قص في عنوان الشاشة.
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
-        t.setAlignmentX(Component.LEFT_ALIGNMENT);
-        s.setAlignmentX(Component.LEFT_ALIGNMENT);
+        t.setAlignmentX(Component.RIGHT_ALIGNMENT);
+        s.setAlignmentX(Component.RIGHT_ALIGNMENT);
         text.add(t);
         text.add(javax.swing.Box.createVerticalStrut(3));
         text.add(s);
@@ -470,13 +354,11 @@ public final class Ui {
         JPanel wrap = new JPanel(new java.awt.BorderLayout());
         wrap.setOpaque(false);
         wrap.setBorder(BorderFactory.createEmptyBorder(0, 0, GAP, 0));
-        // EAST = يمين الشاشة (BorderLayout مش بيتأثر باتجاه الواجهة)،
-        // فالعنوان بيقعد في بداية السطر العربي.
+
         wrap.add(text, java.awt.BorderLayout.EAST);
         return wrap;
     }
 
-    /** عنوان صغير جوه كارت (زي "الأوردرات المفتوحة"). */
     public static JLabel sectionLabel(String text) {
         JLabel label = new JLabel(text);
         label.setFont(FONT_HEADING);
@@ -485,7 +367,6 @@ public final class Ui {
         return label;
     }
 
-    /** صف أزرار موحّد (بيقبل فواصل كمان عشان نجمّع الأزرار بمعناها). */
     public static JPanel toolbar(JComponent... items) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
         row.setOpaque(false);
@@ -495,7 +376,6 @@ public final class Ui {
         return row;
     }
 
-    /** فواصل رأسية رفيعة بين مجموعات الأزرار. */
     public static JComponent separator() {
         JPanel sep = new JPanel();
         sep.setOpaque(false);
@@ -503,7 +383,6 @@ public final class Ui {
         return sep;
     }
 
-    /** كارت مميّز (زي كارت الإجمالي): خلفية ذهبية فاتحة وإطار دافي. */
     public static JPanel highlight(JComponent content) {
         JPanel panel = new JPanel(new java.awt.BorderLayout());
         panel.setOpaque(false);
@@ -528,12 +407,34 @@ public final class Ui {
         return painted;
     }
 
-    /** بيت لف الجدول في إطار رفيع زي كارت (والجدول نفسه بيملا المساحة). */
     public static JPanel tableCard(javax.swing.JScrollPane scroll) {
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        // حد أدنى صغير عشان الكارت يقدر يضغط الجدول من غير ما يقصّه
+
         scroll.setMinimumSize(new Dimension(120, 70));
         scroll.getViewport().setBackground(SURFACE);
+        Component view = scroll.getViewport().getView();
+        if (view instanceof JTable) {
+            JTable table = (JTable) view;
+            JViewport viewport = new JViewport() {
+                @Override
+                protected void paintChildren(Graphics g) {
+                    super.paintChildren(g);
+                    if (table.getRowCount() == 0) {
+                        Graphics copy = g.create();
+                        copy.setFont(FONT);
+                        copy.setColor(MUTED);
+                        String message = "لا توجد بيانات للعرض";
+                        FontMetrics metrics = copy.getFontMetrics();
+                        copy.drawString(message, Math.max(8, (getWidth() - metrics.stringWidth(message)) / 2),
+                                Math.max(metrics.getAscent(), getHeight() / 2));
+                        copy.dispose();
+                    }
+                }
+            };
+            viewport.setBackground(SURFACE);
+            scroll.setViewport(viewport);
+            scroll.setViewportView(table);
+        }
         scroll.setBackground(SURFACE);
         JPanel panel = new JPanel(new java.awt.BorderLayout());
         panel.setBackground(SURFACE);
@@ -542,17 +443,11 @@ public final class Ui {
         return panel;
     }
 
-    /** حقل إدخال بارتفاع مريح وحشوة داخلية. */
     public static void field(JTextField field) {
         field.setFont(FONT);
         field.setMargin(new Insets(8, 10, 8, 10));
     }
 
-    // ============================================================
-    //  7) الجداول
-    // ============================================================
-
-    /** إعدادات موحّدة لكل JTable في البرنامج. */
     public static void prepare(JTable table) {
         table.setRowHeight(34);
         table.setFont(FONT);
@@ -563,7 +458,7 @@ public final class Ui {
         table.setShowGrid(false);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         table.setIntercellSpacing(new Dimension(0, 0));
-        table.setAutoCreateRowSorter(true);   // ترتيب بالضغط على عنوان العمود
+        table.setAutoCreateRowSorter(true);
         table.setFillsViewportHeight(true);
         table.setFocusable(true);
 
@@ -580,10 +475,6 @@ public final class Ui {
         table.setDefaultRenderer(String.class, body);
     }
 
-    /**
-     * عمود "حالة" بيترسم كـpill ملوّن (فاضية/مشغولة، متاح/متوقف...).
-     * الـpalette: النص -> {لون الخلفية, لون النص}.
-     */
     public static void statusColumn(JTable table, int column, Map<String, Color[]> palette) {
         if (column < 0 || column >= table.getColumnModel().getColumnCount()) {
             return;
@@ -591,7 +482,6 @@ public final class Ui {
         table.getColumnModel().getColumn(column).setCellRenderer(new BadgeRenderer(palette));
     }
 
-    /** رندر خلايا الجدول: صفوف متبادلة + حشوة + اختيار طوبي. */
     private static final class BodyRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
@@ -611,13 +501,13 @@ public final class Ui {
         }
     }
 
-    /** رندر عمود الحالة على شكل كبسولة ملوّنة. */
     private static final class BadgeRenderer extends DefaultTableCellRenderer {
 
         private final Map<String, Color[]> palette;
         private String pillText = "";
         private Color pillBg = SAND;
         private Color pillFg = ESPRESSO_2;
+        private Color rowBackground = SURFACE;
 
         BadgeRenderer(Map<String, Color[]> palette) {
             this.palette = palette == null ? Collections.<String, Color[]>emptyMap() : palette;
@@ -633,6 +523,7 @@ public final class Ui {
             Color[] colors = palette.get(pillText);
             pillBg = colors != null ? colors[0] : SAND;
             pillFg = colors != null ? colors[1] : ESPRESSO_2;
+            rowBackground = selected ? TERRA : (row % 2 == 0 ? SURFACE : ROW_ALT);
             setFont(FONT_BOLD);
             setOpaque(false);
             return this;
@@ -643,13 +534,12 @@ public final class Ui {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-            // خلفية الصف الأول (عشان الكبسولة تبان جوه الجدول)
-            g2.setColor(SURFACE);
+            g2.setColor(rowBackground);
             g2.fillRect(0, 0, getWidth(), getHeight());
 
             FontMetrics fm = g2.getFontMetrics(getFont());
             int textWidth = fm.stringWidth(pillText);
-            int pillW = Math.min(getWidth() - 12, textWidth + 26);
+            int pillW = Math.max(0, Math.min(getWidth() - 12, textWidth + 26));
             int pillH = 24;
             int x = (getWidth() - pillW) / 2;
             int y = (getHeight() - pillH) / 2;
@@ -664,21 +554,14 @@ public final class Ui {
         }
     }
 
-    // ============================================================
-    //  8) الرسائل وشريط الحالة
-    // ============================================================
-
-    /** رسالة خطأ حمرا، والنص الطويل بيتقسّم على سطور. */
     public static void error(Component parent, String message) {
         showLong(parent, message, "خطأ", JOptionPane.ERROR_MESSAGE);
     }
 
-    /** رسالة نجاح. */
     public static void info(Component parent, String message) {
         showLong(parent, message, "تم", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    /** سؤال قبل أي عملية مالية أو حذف. بترجع true لو المستخدم قال أيوه. */
     public static boolean confirm(Component parent, String message) {
         JTextArea area = wrap(message);
         int answer = JOptionPane.showConfirmDialog(parent, area, "تأكيد",
@@ -686,14 +569,12 @@ public final class Ui {
         return answer == JOptionPane.YES_OPTION;
     }
 
-    /** JLabel صغير بيتغير لونه: أخضر للنجاح وأحمر للخطأ. */
     public static void setStatus(JLabel label, String text, boolean ok) {
         label.setFont(FONT_SMALL);
         label.setForeground(ok ? GREEN : RED);
         label.setText(text == null ? " " : text);
     }
 
-    /** تنسيق سطر الحالة اللي تحت كل شاشة. */
     public static void statusLine(JLabel label) {
         label.setFont(FONT_SMALL);
         label.setForeground(MUTED);
@@ -712,6 +593,7 @@ public final class Ui {
         area.setOpaque(false);
         area.setFont(FONT);
         area.setForeground(ESPRESSO);
+        rtl(area);
         return area;
     }
 }

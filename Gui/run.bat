@@ -20,7 +20,7 @@ if errorlevel 1 (
 if not exist out mkdir out
 
 echo بيتم الكومبايل...
-javac -encoding UTF-8 -cp "%JAR%" -d out src\*.java
+javac --release 11 -encoding UTF-8 -cp "%JAR%" -d out src\*.java
 if errorlevel 1 (
     echo.
     echo [خطأ] الكومبايل فشل - اقرا الرسالة اللي فوق.

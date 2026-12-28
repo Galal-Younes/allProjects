@@ -1,48 +1,16 @@
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTabbedPane;
-import javax.swing.JTable;
-import javax.swing.JTextField;
-import javax.swing.SwingWorker;
+import java.awt.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.format.*;
+import java.util.*;
+import java.util.List;
+import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.List;
-
-/**
- * ============================================================
- *  ReportsPanel - شاشة التقارير
- * ============================================================
- *
- *  تابين:
- *    1) المبيعات اليومية  → من الـview dbo.vw_DailySales
- *       كل يوم فيه: عدد الأوردرات المدفوعة، الإيراد، كاش، كارت، متوسط الفاتورة.
- *    2) الأكثر مبيعًا     → من الـview dbo.vw_SalesByItem
- *       كل صنف: الكمية اللي اتباعت والإيراد بتاعه.
- *
- *  التقارير مبنية على جدول Payment، يعني الأوردرات المدفوعة بس.
- *  الأوردر المفتوح أو الملغي مش بيظهر فيها (وده المطلوب في FR-32).
- *
- *  في كل تاب: من تاريخ / إلى تاريخ، والافتراضي النهاردة.
- *  الفلترة بتتعمل في الاستعلام نفسه بـBETWEEN على عمود Sales_date.
- */
-public class ReportsPanel extends JPanel implements RefreshablePanel {
+@SuppressWarnings("serial")
+public final class ReportsPanel extends JPanel implements RefreshablePanel {
 
     private static final String SQL_DAILY =
             "SELECT Sales_date, PaidOrders, Revenue, CashTotal, CardTotal, AvgOrderValue "
@@ -58,7 +26,6 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
 
     private final MainFrame main;
 
-    // ---------- تاب المبيعات اليومية ----------
     private final JTextField dailyFromField = new JTextField(today(), 10);
     private final JTextField dailyToField = new JTextField(today(), 10);
     private final DefaultTableModel dailyModel = new DefaultTableModel(
@@ -72,7 +39,6 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
     private final JLabel dailySummary = new JLabel(" ");
     private final JButton dailyRefresh = Ui.primary("عرض");
 
-    // ---------- تاب الأكثر مبيعًا ----------
     private final JTextField itemFromField = new JTextField(today(), 10);
     private final JTextField itemToField = new JTextField(today(), 10);
     private final DefaultTableModel itemModel = new DefaultTableModel(
@@ -93,7 +59,6 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
 
-        // ---------- تاب المبيعات اليومية ----------
         Ui.prepare(dailyTable);
         for (int i = 0; i < 6; i++) {
             dailyTable.getColumnModel().getColumn(i).setPreferredWidth(120);
@@ -108,7 +73,6 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         dailyTab.add(Ui.tableCard(new JScrollPane(dailyTable)), BorderLayout.CENTER);
         dailyTab.add(Ui.highlight(dailySummary), BorderLayout.SOUTH);
 
-        // ---------- تاب الأكثر مبيعًا ----------
         Ui.prepare(itemTable);
         itemTable.getColumnModel().getColumn(0).setPreferredWidth(110);
         itemTable.getColumnModel().getColumn(1).setPreferredWidth(240);
@@ -128,8 +92,7 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         tabs.addTab("المبيعات اليومية", dailyTab);
         tabs.addTab("الأكثر مبيعًا", itemTab);
         tabs.setOpaque(false);
-        // شكل "كارت" للتابات الداخلية: أوضح إنها فلتر جوه الشاشة،
-        // وبيمنع الخط الأزرق الافتراضي اللي كان بيطلع مع الشكل العادي.
+
         tabs.putClientProperty("JTabbedPane.tabType", "card");
 
         Ui.statusLine(statusLabel);
@@ -147,10 +110,9 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         dailyRefresh.addActionListener(e -> loadDailySales());
         itemRefresh.addActionListener(e -> loadSalesByItem());
 
-        Ui.rtl(this);   // واجهة عربية: من اليمين للشمال
+        Ui.rtl(this);
     }
 
-    /** صف التاريخ + زرار العرض. */
     private JPanel buildDateRow(JTextField fromField, JTextField toField, JButton refresh) {
         JLabel fromLabel = new JLabel("من تاريخ:");
         fromLabel.setFont(Ui.FONT_BOLD);
@@ -188,11 +150,10 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         loadSalesByItem();
     }
 
-    // ============================================================
-    //  تقرير المبيعات اليومية
-    // ============================================================
-
     private void loadDailySales() {
+        if (!dailyRefresh.isEnabled()) {
+            return;
+        }
         LocalDate from = parseDate(dailyFromField.getText());
         LocalDate to = parseDate(dailyToField.getText());
         if (from == null || to == null) {
@@ -247,7 +208,7 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
 
                     for (Object[] row : rows) {
                         BigDecimal revenue = (BigDecimal) row[2];
-                        revenueSum = revenueSum.add(revenue);
+                        revenueSum = revenueSum.add(revenue == null ? BigDecimal.ZERO : revenue);
                         ordersSum += (Integer) row[1];
 
                         dailyModel.addRow(new Object[]{
@@ -272,11 +233,10 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  تقرير الأكثر مبيعًا
-    // ============================================================
-
     private void loadSalesByItem() {
+        if (!itemRefresh.isEnabled()) {
+            return;
+        }
         LocalDate from = parseDate(itemFromField.getText());
         LocalDate to = parseDate(itemToField.getText());
         if (from == null || to == null) {
@@ -334,7 +294,7 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
                         });
                     }
 
-                    itemSummary.setText("عدد الأصناف: " + rows.size()
+                    itemSummary.setText("عدد النتائج: " + rows.size()
                             + "   —   إجمالي الكميات المبيعة: " + quantitySum);
 
                 } catch (Exception ex) {
@@ -344,19 +304,10 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    // ============================================================
-    //  أدوات مساعدة
-    // ============================================================
-
     private static String today() {
-        return LocalDate.now().toString();   // بالشكل 2026-12-22
+        return LocalDate.now().toString();
     }
 
-    /**
-     * الأشكال المقبولة للتاريخ. أول واحد هو الرسمي (سنة-شهر-يوم)،
-     * والباقي عشان لو المستخدم كتب يوم-شهر-سنة أو استخدم "/" بدل "-"
-     * أو كتب الشهر/اليوم برقم واحد (2026-12-1).
-     */
     private static final DateTimeFormatter[] DATE_FORMATS = {
             strict("uuuu-M-d"),
             strict("uuuu/M/d"),
@@ -364,14 +315,12 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
             strict("d/M/uuuu")
     };
 
-    /** STRICT عشان تاريخ زي 31-02 ما يتحولش لآخر يوم في الشهر بالسكوت. */
     private static DateTimeFormatter strict(String pattern) {
         return DateTimeFormatter.ofPattern(pattern)
                 .withResolverStyle(java.time.format.ResolverStyle.STRICT);
     }
 
-    /** بتحوّل النص لتاريخ، وبترجّع null لو الشكل غلط. */
-    private static LocalDate parseDate(String text) {
+    static LocalDate parseDate(String text) {
         if (text == null) {
             return null;
         }
@@ -383,7 +332,7 @@ public class ReportsPanel extends JPanel implements RefreshablePanel {
             try {
                 return LocalDate.parse(value, format);
             } catch (DateTimeParseException ignored) {
-                // الشكل ده مش ماشي، بنجرّب اللي بعده
+
             }
         }
         return null;

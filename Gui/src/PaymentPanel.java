@@ -1,58 +1,16 @@
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
-import javax.swing.JTable;
-import javax.swing.JTextArea;
-import javax.swing.SwingWorker;
+import java.awt.*;
+import java.awt.event.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.text.*;
+import java.util.*;
+import java.util.List;
+import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.text.MessageFormat;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.List;
+@SuppressWarnings("serial")
+public final class PaymentPanel extends JPanel implements RefreshablePanel {
 
-/**
- * ============================================================
- *  PaymentPanel - شاشة الدفع والفاتورة
- * ============================================================
- *
- *  الشاشة بتحصّل فلوس أوردر مفتوح:
- *    - بتعرض الأوردرات المفتوحة وإجمالي كل واحد (vw_OpenOrder)
- *    - لما تختار أوردر، بتعرض أصنافه من vw_OrderLine والإجمالي من vw_OrderTotal
- *    - بتختار طريقة الدفع (نقدي / كارت) وتضغط "تحصيل الدفع"
- *    - بعد الدفع بتطلع فاتورة قابلة للطباعة
- *
- *  اللي بيحصل في الداتابيز عند التحصيل (في transaction واحدة):
- *      1) INSERT INTO dbo.Payment  (دفعة واحدة لكل أوردر، Payment_no = 1)
- *      2) UPDATE dbo.Orders SET Status = 'Paid'
- *
- *  ولأن vw_TableStatus بتحسب الحالة من الأوردر المفتوح، الطرابيزة بتبقى
- *  فاضية تلقائيًا بعد الدفع — مفيش أي UPDATE على جدول Tables.
- *
- *  الموظف اللي حصّل الدفع بيتسجل في Payment.Employee_id (BR-09).
- */
-public class PaymentPanel extends JPanel implements RefreshablePanel {
-
-    /** الأوردرات المفتوحة مع اسم الموظف صاحب الأوردر. */
     private static final String SQL_OPEN_ORDERS =
             "SELECT o.Order_id, o.Table_id, o.Is_take_away, o.Order_date, o.Total, "
                     + "       e.Name AS Employee_name "
@@ -60,16 +18,13 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                     + "JOIN dbo.Employee AS e ON e.Employee_id = o.Employee_id "
                     + "ORDER BY o.Order_date";
 
-    /** سطور الأوردر لعرضها قبل الدفع. */
     private static final String SQL_LINES =
             "SELECT MenuItem_id, MenuItem_name, Quantity, Main_Price, LineTotal, Notes "
                     + "FROM dbo.vw_OrderLine WHERE Order_id = ? ORDER BY MenuItem_name";
 
-    /** إجمالي الأوردر. */
     private static final String SQL_TOTAL =
             "SELECT Total FROM dbo.vw_OrderTotal WHERE Order_id = ?";
 
-    /** إضافات كل سطر (بتظهر في الفاتورة). */
     private static final String SQL_ADDITIONS =
             "SELECT oia.MenuItem_id, a.Name, oia.Quantity, oia.Extra_Price "
                     + "FROM dbo.OrderItemAddition AS oia "
@@ -107,14 +62,17 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
     private int currentOrderId = -1;
     private int pendingOrderId = -1;
     private boolean updatingTable = false;
+    private boolean busy;
+    private boolean refreshRequested;
+    private long detailRequest;
 
     public PaymentPanel(MainFrame main) {
         this.main = main;
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
 
-        // ---------- جدول الأوردرات المفتوحة ----------
         Ui.prepare(orderTable);
+        orderTable.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
         orderTable.getColumnModel().getColumn(0).setPreferredWidth(95);
         orderTable.getColumnModel().getColumn(1).setPreferredWidth(85);
         orderTable.getColumnModel().getColumn(2).setPreferredWidth(85);
@@ -135,7 +93,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             }
         });
 
-        // ---------- جدول سطور الأوردر ----------
         Ui.prepare(lineTable);
         lineTable.getColumnModel().getColumn(0).setPreferredWidth(200);
         lineTable.getColumnModel().getColumn(1).setPreferredWidth(70);
@@ -150,7 +107,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         right.add(Ui.sectionLabel("تفاصيل الأوردر المختار"), BorderLayout.NORTH);
         right.add(Ui.tableCard(new JScrollPane(lineTable)), BorderLayout.CENTER);
 
-        // الكارتين فوق بعض بنسبة ثابتة (مش split) عشان الارتفاع يبقى مضمون
         JPanel center = new JPanel(new java.awt.GridBagLayout());
         center.setOpaque(false);
         java.awt.GridBagConstraints gc = new java.awt.GridBagConstraints();
@@ -162,7 +118,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         gc.insets = new java.awt.Insets(7, 0, 0, 0);
         center.add(right, gc);
 
-        // ---------- التحصيل ----------
         totalLabel.setFont(new Font("Tahoma", Font.BOLD, 20));
         totalLabel.setForeground(Ui.ESPRESSO);
         totalLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
@@ -198,21 +153,23 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
 
         refreshButton.addActionListener(e -> refreshData());
         payButton.addActionListener(e -> pay());
+        updateButtons();
 
-        Ui.rtl(this);   // واجهة عربية: من اليمين للشمال
+        Ui.rtl(this);
     }
 
-    /** يفتح الشاشة على أوردر معيّن (بيتندّه من شاشة الأوردر). */
     public void setPendingOrder(int orderId) {
         this.pendingOrderId = orderId;
     }
 
-    // ============================================================
-    //  تحميل الأوردرات المفتوحة
-    // ============================================================
-
     @Override
     public void refreshData() {
+        if (busy) {
+            refreshRequested = true;
+            return;
+        }
+        detailRequest++;
+        clearOrderLines();
         setBusy(true);
         Ui.setStatus(statusLabel, "بيتم تحميل الأوردرات...", true);
 
@@ -259,7 +216,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
 
                     Ui.setStatus(statusLabel, "عدد الأوردرات المفتوحة: " + rows.size(), true);
 
-                    // نختار الأوردر المطلوب أو أول أوردر
                     int wanted = pendingOrderId > 0 ? pendingOrderId : currentOrderId;
                     pendingOrderId = -1;
 
@@ -275,13 +231,10 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                         rowToSelect = 0;
                     }
                     if (rowToSelect >= 0) {
-                        // rowToSelect رقم صف في الموديل، والاختيار في الجدول بالـview.
-                        // الفرق بيبان لما المستخدم يرتّب الجدول بالضغط على عنوان عمود:
-                        // قبل كده كان بيختار صف تاني، والـlistener كان يحمّل أوردر غير
-                        // اللي إحنا عايزينه، فتظهر أصناف أوردر تاني تحت الإجمالي.
+
                         int viewRow = orderTable.convertRowIndexToView(rowToSelect);
                         if (viewRow >= 0) {
-                            updatingTable = true;   // نمنع الـlistener من التحميل المكرر
+                            updatingTable = true;
                             orderTable.setRowSelectionInterval(viewRow, viewRow);
                             updatingTable = false;
                         }
@@ -294,6 +247,10 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                     }
 
                 } catch (Exception ex) {
+                    updatingTable = true;
+                    orderModel.setRowCount(0);
+                    updatingTable = false;
+                    clearOrderLines();
                     Ui.setStatus(statusLabel, "مش قادر أحمّل الأوردرات", false);
                     Ui.error(PaymentPanel.this, errorText(ex));
                 }
@@ -301,16 +258,13 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /** تحميل سطور أوردر وإجماليه. */
     private void loadOrderLines(int orderId) {
+        long request = ++detailRequest;
+        clearOrderLines();
         if (orderId <= 0) {
-            currentOrderId = -1;
-            lineModel.setRowCount(0);
-            totalLabel.setText("الإجمالي: 0.00 ج.م");
-            updateButtons();
             return;
         }
-        currentOrderId = orderId;
+        Ui.setStatus(statusLabel, "بيتم تحميل تفاصيل الأوردر...", true);
 
         new SwingWorker<Object[], Void>() {
 
@@ -348,11 +302,15 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             @Override
             @SuppressWarnings("unchecked")
             protected void done() {
+                if (request != detailRequest) {
+                    return;
+                }
                 try {
                     Object[] result = get();
                     List<Object[]> lines = (List<Object[]>) result[0];
                     BigDecimal total = (BigDecimal) result[1];
 
+                    currentOrderId = orderId;
                     lineModel.setRowCount(0);
                     for (Object[] line : lines) {
                         lineModel.addRow(new Object[]{
@@ -363,18 +321,24 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                         });
                     }
                     totalLabel.setText("الإجمالي: " + Ui.money(total) + " ج.م");
+                    Ui.setStatus(statusLabel, "تم تحميل تفاصيل الأوردر رقم " + orderId, true);
                     updateButtons();
 
                 } catch (Exception ex) {
+                    clearOrderLines();
+                    Ui.setStatus(statusLabel, "مش قادر أحمّل تفاصيل الأوردر", false);
                     Ui.error(PaymentPanel.this, errorText(ex));
                 }
             }
         }.execute();
     }
 
-    // ============================================================
-    //  التحصيل
-    // ============================================================
+    private void clearOrderLines() {
+        currentOrderId = -1;
+        lineModel.setRowCount(0);
+        totalLabel.setText("الإجمالي: 0.00 ج.م");
+        updateButtons();
+    }
 
     private void pay() {
         if (currentOrderId <= 0) {
@@ -386,10 +350,11 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             return;
         }
 
+        final int orderId = currentOrderId;
         String method = methodCombo.getSelectedIndex() == 0 ? "Cash" : "Card";
         String methodArabic = methodCombo.getSelectedIndex() == 0 ? "نقدي" : "كارت";
 
-        if (!Ui.confirm(this, "تحصيل الدفع للأوردر رقم " + currentOrderId + "؟\n\n"
+        if (!Ui.confirm(this, "تحصيل الدفع للأوردر رقم " + orderId + "؟\n\n"
                 + totalLabel.getText() + "\nطريقة الدفع: " + methodArabic)) {
             return;
         }
@@ -398,16 +363,17 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         Ui.setStatus(statusLabel, "بيتم تسجيل الدفع...", true);
 
         new SwingWorker<String, Void>() {
+            private boolean committed;
 
             @Override
             protected String doInBackground() throws Exception {
                 try (Connection con = DBConnection.getConnection()) {
                     con.setAutoCommit(false);
                     try {
-                        // (1) نجيب الإجمالي من الـview (مش من الشاشة، عشان مايتغشش)
+
                         BigDecimal amount = BigDecimal.ZERO;
                         try (PreparedStatement ps = con.prepareStatement(SQL_TOTAL)) {
-                            ps.setInt(1, currentOrderId);
+                            ps.setInt(1, orderId);
                             try (ResultSet rs = ps.executeQuery()) {
                                 if (!rs.next()) {
                                     throw new SQLException("الأوردر فاضي، مفيش إجمالي يتدفع.");
@@ -419,34 +385,37 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                             throw new SQLException("إجمالي الأوردر صفر، مفيش حاجة تتدفع.");
                         }
 
-                        // (2) نسجل الدفعة. Payment_no = 1 لأن كل أوردر له دفعة واحدة (FR-26)
                         try (PreparedStatement ps = con.prepareStatement(
                                 "INSERT INTO dbo.Payment (Order_id, Payment_no, Method, Amount, Employee_id) "
                                         + "VALUES (?, 1, ?, ?, ?)")) {
-                            ps.setInt(1, currentOrderId);
+                            ps.setInt(1, orderId);
                             ps.setString(2, method);
                             ps.setBigDecimal(3, amount);
-                            ps.setInt(4, main.getEmployeeId());   // الموظف اللي حصّل
+                            ps.setInt(4, main.getEmployeeId());
                             ps.executeUpdate();
                         }
 
-                        // (3) نخلي الأوردر مدفوع. الشرط Status = 'Open' بيمنع دفع نفس الأوردر مرتين
                         try (PreparedStatement ps = con.prepareStatement(
                                 "UPDATE dbo.Orders SET Status = N'Paid' "
                                         + "WHERE Order_id = ? AND Status = N'Open'")) {
-                            ps.setInt(1, currentOrderId);
+                            ps.setInt(1, orderId);
                             int updated = ps.executeUpdate();
                             if (updated == 0) {
                                 throw new SQLException("الأوردر مش مفتوح (يمكن اتدفع قبل كده).");
                             }
                         }
 
-                        con.commit();
-                        return buildInvoiceText(con, currentOrderId, methodArabic);
-
                     } catch (Exception ex) {
                         con.rollback();
                         throw ex;
+                    }
+                    con.commit();
+                    committed = true;
+                    try {
+                        return buildInvoiceText(con, orderId, methodArabic);
+                    } catch (SQLException ex) {
+
+                        return null;
                     }
                 }
             }
@@ -456,13 +425,22 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
                 setBusy(false);
                 try {
                     String invoice = get();
-                    Ui.setStatus(statusLabel, "تم تحصيل الدفع للأوردر رقم " + currentOrderId, true);
-                    new InvoiceDialog(invoice, currentOrderId).setVisible(true);
-
-                    currentOrderId = -1;
-                    refreshData();   // الأوردر مش هيظهر تاني في القائمة لأنه بقى مدفوع
+                    Ui.setStatus(statusLabel, "تم تحصيل الدفع للأوردر رقم " + orderId, true);
+                    clearOrderLines();
+                    if (invoice == null) {
+                        Ui.info(PaymentPanel.this, "تم تسجيل الدفع، لكن تعذر عرض الفاتورة.");
+                    } else {
+                        new InvoiceDialog(invoice, orderId).setVisible(true);
+                    }
+                    refreshData();
 
                 } catch (Exception ex) {
+                    if (committed) {
+                        clearOrderLines();
+                        Ui.info(PaymentPanel.this, "تم تسجيل الدفع، لكن تعذر عرض الفاتورة.");
+                        refreshData();
+                        return;
+                    }
                     Ui.setStatus(statusLabel, "الدفع ماتمّش", false);
                     Ui.error(PaymentPanel.this, errorText(ex));
                 }
@@ -470,10 +448,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         }.execute();
     }
 
-    /**
-     * بتبني نص الفاتورة: بيانات الأوردر + الأصناف + الإضافات + الإجمالي.
-     * بتتنفذ على نفس الاتصال بعد الـcommit عشان تشوف الدفعة اللي لسه متسجلة.
-     */
     private String buildInvoiceText(Connection con, int orderId, String methodArabic) throws SQLException {
         StringBuilder text = new StringBuilder();
         String dateText = "";
@@ -510,7 +484,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         text.append("الموظف: ").append(employeeName).append("\n");
         text.append("----------------------------------------------\n");
 
-        // سطور الأوردر
         try (PreparedStatement ps = con.prepareStatement(SQL_LINES)) {
             ps.setInt(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -527,7 +500,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             }
         }
 
-        // الإضافات
         try (PreparedStatement ps = con.prepareStatement(SQL_ADDITIONS)) {
             ps.setInt(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -555,10 +527,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         return text.toString();
     }
 
-    // ============================================================
-    //  أدوات مساعدة
-    // ============================================================
-
     private int selectedOrderId() {
         int viewRow = orderTable.getSelectedRow();
         if (viewRow < 0) {
@@ -569,20 +537,30 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
     }
 
     private void updateButtons() {
-        payButton.setEnabled(currentOrderId > 0);
+        payButton.setEnabled(!busy && currentOrderId > 0 && lineModel.getRowCount() > 0);
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
         refreshButton.setEnabled(!busy);
-        payButton.setEnabled(!busy && currentOrderId > 0);
+        orderTable.setEnabled(!busy);
+        methodCombo.setEnabled(!busy);
+        updateButtons();
+        if (!busy && refreshRequested) {
+            refreshRequested = false;
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                if (pendingOrderId > 0) {
+                    refreshData();
+                }
+            });
+        }
     }
 
     private static String formatDate(Timestamp timestamp) {
         if (timestamp == null) {
             return "";
         }
-        // \u200E بيثبّت التاريخ والوقت من الشمال لليمين جوه نص عربي،
-        // فمش بيتقلبوا لما يظهروا في الشاشة أو في الفاتورة.
+
         return "\u200E" + new SimpleDateFormat("dd/MM/yyyy HH:mm").format(timestamp);
     }
 
@@ -594,11 +572,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
         return "مشكلة غير متوقعة: " + cause.getMessage();
     }
 
-    // ============================================================
-    //  دايلوج الفاتورة
-    // ============================================================
-
-    /** بيعرض الفاتورة في مربع نص، وفيه زرار طباعة. */
     private class InvoiceDialog extends JDialog {
 
         InvoiceDialog(String invoiceText, int orderId) {
@@ -616,7 +589,7 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             area.setBackground(Ui.SURFACE);
             area.setForeground(Ui.ESPRESSO);
             area.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-            area.setFocusable(false);   // مفيش إطار تركيز على نص الفاتورة
+            area.setFocusable(false);
 
             JButton printButton = Ui.primary("طباعة الفاتورة");
             JButton closeButton = Ui.secondary("إغلاق");
@@ -647,10 +620,6 @@ public class PaymentPanel extends JPanel implements RefreshablePanel {
             Ui.rtl(this);
         }
 
-        /**
-         * الطباعة: JTextArea.print() بتفتح دايلوج الطابعة بتاع الويندوز،
-         * فالمستخدم يختار الطابعة ويطبع على طول.
-         */
         private void printInvoice(JTextArea area, int orderId) {
             try {
                 area.print(new MessageFormat("فاتورة أوردر رقم " + orderId),

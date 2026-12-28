@@ -76,7 +76,7 @@ set "JAR=lib\mssql-jdbc-13.6.3.jre11.jar;lib\flatlaf-3.5.4.jar"
 
 echo Compiling...
 if not exist out mkdir out
-javac -encoding UTF-8 -cp "%JAR%" -d out src\*.java
+javac --release 11 -encoding UTF-8 -cp "%JAR%" -d out src\*.java
 if errorlevel 1 (
     echo.
     echo Compilation failed - read the message above.
