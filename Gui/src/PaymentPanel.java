@@ -449,7 +449,6 @@ public final class PaymentPanel extends JPanel implements RefreshablePanel {
     }
 
     private String buildInvoiceText(Connection con, int orderId, String methodArabic) throws SQLException {
-        StringBuilder text = new StringBuilder();
         String dateText = "";
         String tableText = "";
         String employeeName = "";
@@ -475,56 +474,78 @@ public final class PaymentPanel extends JPanel implements RefreshablePanel {
             }
         }
 
-        text.append("==============================================\n");
-        text.append("              نظام إدارة المطعم\n");
-        text.append("                فاتورة رقم ").append(orderId).append("\n");
-        text.append("==============================================\n");
-        text.append("التاريخ: ").append(dateText).append("\n");
-        text.append("المكان: ").append(tableText).append("\n");
-        text.append("الموظف: ").append(employeeName).append("\n");
-        text.append("----------------------------------------------\n");
-
+        // الأصناف: كل صنف في سطر، وبعده ملاحظاته لو موجودة
+        StringBuilder items = new StringBuilder();
+        int itemCount = 0;
         try (PreparedStatement ps = con.prepareStatement(SQL_LINES)) {
             ps.setInt(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    text.append(rs.getString("MenuItem_name"))
-                            .append("   ×").append(rs.getInt("Quantity"))
-                            .append("   ").append(Ui.money(rs.getBigDecimal("LineTotal")))
+                    itemCount++;
+                    items.append("   ").append(rs.getString("MenuItem_name"))
+                            .append(" × ").append(rs.getInt("Quantity"))
+                            .append(" - ").append(Ui.money(rs.getBigDecimal("LineTotal")))
                             .append(" ج.م\n");
-
                     if (rs.getString("Notes") != null && !rs.getString("Notes").isEmpty()) {
-                        text.append("      ملاحظات: ").append(rs.getString("Notes")).append("\n");
+                        items.append("      ملاحظات: ").append(rs.getString("Notes")).append("\n");
                     }
                 }
             }
         }
 
+        // الإضافات: متزحزة تحت الأصناف وعليها علامة زائد
+        StringBuilder additions = new StringBuilder();
         try (PreparedStatement ps = con.prepareStatement(SQL_ADDITIONS)) {
             ps.setInt(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
-                boolean headerWritten = false;
                 while (rs.next()) {
-                    if (!headerWritten) {
-                        text.append("----------------------------------------------\n");
-                        text.append("الإضافات:\n");
-                        headerWritten = true;
-                    }
-                    text.append("   + ").append(rs.getString("Name"))
-                            .append(" ×").append(rs.getInt("Quantity"))
-                            .append("   (").append(Ui.money(rs.getBigDecimal("Extra_Price")))
-                            .append(" ج.م)\n");
+                    additions.append("      + ").append(rs.getString("Name"))
+                            .append(" × ").append(rs.getInt("Quantity"))
+                            .append(" - ").append(Ui.money(rs.getBigDecimal("Extra_Price")))
+                            .append(" ج.م\n");
                 }
             }
         }
 
-        text.append("----------------------------------------------\n");
-        text.append("الإجمالي: ").append(Ui.money(total)).append(" ج.م\n");
-        text.append("طريقة الدفع: ").append(methodArabic).append("\n");
-        text.append("==============================================\n");
-        text.append("            شكرًا لزيارتكم\n");
+        StringBuilder text = new StringBuilder();
+        text.append(LINE_DOUBLE).append("\n");
+        text.append(centered("نظام إدارة المطعم")).append("\n");
+        text.append(centered("فاتورة رقم " + orderId)).append("\n");
+        text.append(LINE_DOUBLE).append("\n");
+        text.append("التاريخ : ").append(dateText).append("\n");
+        text.append("المكان : ").append(tableText).append("\n");
+        text.append("الموظف : ").append(employeeName).append("\n");
+        text.append(LINE_SINGLE).append("\n");
+        text.append("الأصناف").append("\n");
+        text.append(items);
+        if (additions.length() > 0) {
+            text.append(additions);
+        }
+        text.append(LINE_SINGLE).append("\n");
+        text.append("عدد الأصناف : ").append(itemCount).append("\n");
+        text.append("الإجمالي : ").append(Ui.money(total)).append(" ج.م").append("\n");
+        text.append("طريقة الدفع : ").append(methodArabic).append("\n");
+        text.append(LINE_DOUBLE).append("\n");
+        text.append(centered("شكرًا لزيارتكم")).append("\n");
 
         return text.toString();
+    }
+
+    /** عرض الفاتورة بالأحرف والخطين الفاصلين، ويوسّط سطر جواه. */
+    private static final int INVOICE_WIDTH = 44;
+    private static final String LINE_DOUBLE = "============================================";
+    private static final String LINE_SINGLE = "--------------------------------------------";
+
+    private static String centered(String line) {
+        int pad = (INVOICE_WIDTH - line.length()) / 2;
+        if (pad < 0) {
+            pad = 0;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < pad; i++) {
+            sb.append(' ');
+        }
+        return sb.append(line).toString();
     }
 
     private int selectedOrderId() {
