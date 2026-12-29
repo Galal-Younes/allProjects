@@ -9,6 +9,7 @@ College projects, one folder per course.
 | `Gui/` | The application itself: Java Swing desktop client (RestaurantApp) for the same system |
 | `intro-ai/` | Introduction to AI: the XOR cipher task, an interactive XOR cipher written in Python |
 | `ai/` | Artificial Intelligence: sentiment classification of IMDb movie reviews, three notebooks and the report |
+| `FaceRecognition/` | Face recognition desktop application in Python |
 
 The `swe/`, `DB/` and `Gui/` folders describe one project: `swe/` is the specification, `DB/` is
 the data model behind it, and `Gui/` is the code that runs it. `intro-ai/` and `ai/` are separate courses.

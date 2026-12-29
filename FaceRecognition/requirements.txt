@@ -1,0 +1,7 @@
+# Python 3.11, CPU inference
+numpy==1.26.4
+# Tkinter supplies the interface, so OpenCV's separate GUI is unnecessary.
+opencv-python-headless==4.11.0.86
+Pillow>=10,<12
+onnxruntime>=1.17,<2
+insightface==0.7.3

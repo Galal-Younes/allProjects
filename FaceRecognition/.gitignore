@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.idea/
+data/*.sqlite3*
+data/settings.json
+data/*.tmp
+models/buffalo_l/
+
+.python311/
+
+data/.cache/
