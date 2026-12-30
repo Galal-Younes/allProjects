@@ -423,3 +423,7 @@ GO
 SELECT * FROM dbo.vw_TableStatus ORDER BY Table_id;
 SELECT * FROM dbo.vw_DailySales;
 GO
+
+
+use RestaurantDB
+select * from employee

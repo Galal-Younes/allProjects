@@ -33,7 +33,7 @@ public final class MainFrame extends JFrame {
         reportsPanel   = new ReportsPanel(this);
         employeesPanel = new EmployeesPanel(this);
 
-        tabs.addTab("الطرابيز", tablesPanel);
+        tabs.addTab("الطرابيزات", tablesPanel);
         tabs.addTab("الأوردر", orderPanel);
         tabs.addTab("الدفع", paymentPanel);
         tabs.addTab("المنيو", menuPanel);
